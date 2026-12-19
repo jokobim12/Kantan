@@ -1,5 +1,5 @@
 # Installer Otomatis Waja untuk Windows
-# Cara pakai: irm https://raw.githubusercontent.com/jokobim12/Waja/main/install.ps1 | iex
+# Cara pakai: powershell -c "irm https://raw.githubusercontent.com/jokobim12/Waja/main/install.ps1 | iex"
 
 $ErrorActionPreference = "Stop"
 
@@ -8,9 +8,8 @@ $ExePath = "$InstallDir\waja.exe"
 $ReleaseUrl = "https://github.com/jokobim12/Waja/releases/latest/download/waja.exe"
 
 Write-Host ""
-Write-Host "==========================================" -ForegroundColor DarkYellow
-Write-Host "  Menginstall Waja Framework..." -ForegroundColor Yellow
-Write-Host "==========================================" -ForegroundColor DarkYellow
+Write-Host "  WAJA FRAMEWORK" -ForegroundColor DarkYellow
+Write-Host ""
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
@@ -19,28 +18,29 @@ Stop-Process -Name "waja" -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
 if (Test-Path ".\target\release\waja.exe") {
-    Write-Host "[1/3] Menggunakan build lokal target\release\waja.exe..."
+    Write-Host "  [1/3] Manyiapakan waja.exe..."
     Copy-Item -Force ".\target\release\waja.exe" $ExePath
 } else {
-    Write-Host "[1/3] Mengunduh waja.exe dari GitHub Releases..."
+    Write-Host "  [1/3] Maambil waja.exe..."
     Invoke-WebRequest -Uri $ReleaseUrl -OutFile $ExePath
 }
 
-Write-Host "[2/3] Menambahkan Waja ke PATH Windows..."
+Write-Host "  [2/3] Manyambungakan Waja ka sistem..."
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($UserPath -notlike "*$InstallDir*") {
     [Environment]::SetEnvironmentVariable("Path", "$InstallDir;$UserPath", "User")
 }
 $env:Path = "$InstallDir;$env:Path"
 
-Write-Host "[3/3] Memasang ekstensi warna & logo WAJA ke editor (VS Code / Cursor / Antigravity)..."
-& $ExePath pasang-editor
+Write-Host "  [3/3] Mamasang dukungan editor..."
+try {
+    & $ExePath pasang-editor | Out-Null
+} catch {
+    # Lanjut walau editor belum terpasang
+}
 
+$Ver = (& $ExePath --versi).Trim()
 Write-Host ""
-Write-Host "Berhasil! Waja sudah siap dipakai:" -ForegroundColor Green
-& $ExePath --versi
+Write-Host "  Tuntung! $Ver sudah siap dipakai." -ForegroundColor Green
+Write-Host "  Waja Sampai Kaputing." -ForegroundColor DarkGray
 Write-Host ""
-Write-Host "Coba buat proyek pertama kamu:" -ForegroundColor Cyan
-Write-Host "  waja baru toko-banjar"
-Write-Host "  cd toko-banjar"
-Write-Host "  waja jalan"

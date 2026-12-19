@@ -1,0 +1,13 @@
+{
+  "iconDefinitions": {
+    "_waja": {
+      "iconPath": "./waja-wordmark.svg"
+    }
+  },
+  "fileExtensions": {
+    "wj": "_waja"
+  },
+  "languageIds": {
+    "waja": "_waja"
+  }
+}

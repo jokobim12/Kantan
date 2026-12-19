@@ -1,0 +1,212 @@
+mod ast;
+mod db;
+mod diag;
+mod eval;
+mod lexer;
+mod parser;
+mod scaffold;
+mod server;
+mod template;
+mod token;
+
+use std::env;
+use std::fs;
+use std::io::{self, Write};
+use std::path::Path;
+use std::process;
+
+use eval::{Interpreter, Value};
+use lexer::Lexer;
+use parser::Parser;
+
+const VERSION: &str = "1.0.0";
+
+fn main() {
+    let args: Vec<String> = env::args().collect();
+
+    if args.len() == 1 {
+        run_repl();
+        return;
+    }
+
+    match args[1].as_str() {
+        "--versi" | "-v" | "--version" => {
+            println!("Waja v{}", VERSION);
+        }
+        "--bantuan" | "-h" | "--help" => {
+            print_help();
+        }
+        "pasang-editor" => {
+            if let Err(err) = scaffold::install_editor_extension() {
+                eprintln!("Error: {}", err);
+                process::exit(1);
+            }
+        }
+        "baru" => {
+            let name = match args.get(2) {
+                Some(n) => n,
+                None => {
+                    eprintln!("Cara pakai: waja baru <nama_proyek>");
+                    process::exit(1);
+                }
+            };
+            if let Err(err) = scaffold::create_project(name) {
+                eprintln!("Error: {}", err);
+                process::exit(1);
+            }
+        }
+        "bikin" => {
+            let kind = args.get(2).map(|s| s.as_str());
+            let name = args.get(3).map(|s| s.as_str());
+            match (kind, name) {
+                (Some(k), Some(n)) => {
+                    if let Err(err) = scaffold::make_item(k, n) {
+                        eprintln!("Error: {}", err);
+                        process::exit(1);
+                    }
+                }
+                _ => {
+                    eprintln!("Cara pakai: waja bikin <halaman|komponen|model|api> <nama>");
+                    eprintln!("Contoh    : waja bikin halaman produk");
+                    process::exit(1);
+                }
+            }
+        }
+        "jalan" => {
+            let default_dir = if Path::new("halaman").is_dir() {
+                "."
+            } else if Path::new("web").is_dir() {
+                "web"
+            } else {
+                "."
+            };
+            let folder = args.get(2).map(|s| s.as_str()).unwrap_or(default_dir);
+            let port: Option<u16> = args.get(3).and_then(|s| s.parse().ok());
+
+            if let Err(err) = server::start_server(folder, port) {
+                eprintln!("Error: {}", err);
+                process::exit(1);
+            }
+        }
+        "render" => {
+            let path = match args.get(2) {
+                Some(p) => p,
+                None => {
+                    eprintln!("Cara pakai: waja render <file.wj>");
+                    process::exit(1);
+                }
+            };
+            render_file(path);
+        }
+        path => {
+            run_file(path);
+        }
+    }
+}
+
+fn run_file(path: &str) {
+    let source = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) => {
+            eprintln!("Gagal membaca file '{}': {}", path, err);
+            process::exit(1);
+        }
+    };
+
+    let mut interpreter = Interpreter::new();
+    let dir = Path::new(path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    interpreter.set_context(dir.to_path_buf(), None, false);
+    interpreter.set_env(scaffold::load_dotenv(Path::new(".")));
+
+    if let Err(err) = execute(&source, &mut interpreter) {
+        eprintln!("{}", diag::format_error(path, &source, &err, None));
+        process::exit(1);
+    }
+}
+
+fn render_file(path: &str) {
+    let source = match fs::read_to_string(path) {
+        Ok(content) => content,
+        Err(err) => {
+            eprintln!("Gagal membaca file '{}': {}", path, err);
+            process::exit(1);
+        }
+    };
+
+    let mut interpreter = Interpreter::new();
+    let dir = Path::new(path)
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    interpreter.set_context(dir.to_path_buf(), None, true);
+    interpreter.set_env(scaffold::load_dotenv(Path::new(".")));
+
+    match template::render_template(path, &source, &mut interpreter) {
+        Ok(html) => print!("{}", html),
+        Err(err) => {
+            eprintln!("{}", err);
+            process::exit(1);
+        }
+    }
+}
+
+fn run_repl() {
+    println!(
+        "Waja v{} - Mode Interaktif (ketik 'kaluar' untuk berhenti)",
+        VERSION
+    );
+    let mut interpreter = Interpreter::new();
+    let stdin = io::stdin();
+
+    loop {
+        print!("waja> ");
+        let _ = io::stdout().flush();
+
+        let mut line = String::new();
+        if stdin.read_line(&mut line).is_err() {
+            break;
+        }
+
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if trimmed == "kaluar" || trimmed == "exit" {
+            break;
+        }
+
+        match execute(trimmed, &mut interpreter) {
+            Ok(Value::Null) => {}
+            Ok(val) => println!("{}", val),
+            Err(err) => eprintln!("Error: {}", err),
+        }
+    }
+}
+
+fn execute(source: &str, interpreter: &mut Interpreter) -> Result<Value, String> {
+    let mut lexer = Lexer::new(source);
+    let tokens = lexer.tokenize()?;
+    let mut parser = Parser::new(tokens);
+    let stmts = parser.parse()?;
+    interpreter.eval_program(&stmts)
+}
+
+fn print_help() {
+    println!("Waja v{} - Bahasa & Framework Full-Stack Ringan Berbahasa Banjar", VERSION);
+    println!();
+    println!("Cara pakai:");
+    println!("  waja baru <nama>                      Buat proyek web full-stack baru (ala Laravel)");
+    println!("  waja bikin halaman <nama>             Generate halaman baru di halaman/<nama>.wj");
+    println!("  waja bikin komponen <nama>            Generate komponen baru di komponen/<nama>.wj");
+    println!("  waja bikin model <nama>               Generate model baru di model/<nama>.wj");
+    println!("  waja bikin api <nama>                 Generate REST API baru di api/<nama>.wj");
+    println!("  waja pasang-editor                    Pasang warna syntax, logo WAJA & error checker ke VS Code");
+    println!("  waja jalan [folder] [port]            Nyalakan Web Server bawaan");
+    println!("  waja <file.wj>                        Jalankan script Waja di terminal");
+    println!("  waja render <file.wj>                 Render template HTML Waja ke terminal");
+    println!("  waja                                  Buka mode interaktif (REPL)");
+    println!("  waja --versi                          Tampilkan versi Waja");
+}

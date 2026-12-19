@@ -1,0 +1,7 @@
+[package]
+name = "waja"
+version = "1.0.0"
+edition = "2021"
+description = "Waja - Bahasa pemrograman full-stack ringan berbahasa Banjar"
+
+[dependencies]

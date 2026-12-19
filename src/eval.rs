@@ -1,0 +1,1070 @@
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::fmt;
+use std::fs;
+use std::path::PathBuf;
+
+use crate::ast::{BinOp, Expr, Stmt, UnaryOp};
+use crate::db::DbConn;
+use crate::diag;
+use crate::lexer::Lexer;
+use crate::parser::Parser;
+use crate::template;
+
+pub struct HttpResponse {
+    pub status: u16,
+    pub content_type: String,
+    pub headers: Vec<(String, String)>,
+    pub body: String,
+}
+
+#[derive(Debug, Clone)]
+pub enum Value {
+    Int(i64),
+    Float(f64),
+    Str(String),
+    Bool(bool),
+    Null,
+    List(Vec<Value>),
+    Map(BTreeMap<String, Value>),
+    Function {
+        params: Vec<String>,
+        body: Vec<Stmt>,
+    },
+}
+
+impl Value {
+    pub fn is_truthy(&self) -> bool {
+        match self {
+            Value::Bool(b) => *b,
+            Value::Null => false,
+            Value::Int(n) => *n != 0,
+            Value::Float(f) => *f != 0.0,
+            Value::Str(s) => !s.is_empty(),
+            Value::List(items) => !items.is_empty(),
+            Value::Map(map) => !map.is_empty(),
+            Value::Function { .. } => true,
+        }
+    }
+
+    pub fn type_name(&self) -> &'static str {
+        match self {
+            Value::Int(_) => "angka",
+            Value::Float(_) => "desimal",
+            Value::Str(_) => "teks",
+            Value::Bool(_) => "logika",
+            Value::Null => "puang",
+            Value::List(_) => "daftar",
+            Value::Map(_) => "objek",
+            Value::Function { .. } => "gawi",
+        }
+    }
+}
+
+impl PartialEq for Value {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Value::Int(a), Value::Int(b)) => a == b,
+            (Value::Float(a), Value::Float(b)) => a == b,
+            (Value::Int(a), Value::Float(b)) => (*a as f64) == *b,
+            (Value::Float(a), Value::Int(b)) => *a == (*b as f64),
+            (Value::Str(a), Value::Str(b)) => a == b,
+            (Value::Bool(a), Value::Bool(b)) => a == b,
+            (Value::Null, Value::Null) => true,
+            (Value::List(a), Value::List(b)) => a == b,
+            (Value::Map(a), Value::Map(b)) => a == b,
+            _ => false,
+        }
+    }
+}
+
+impl fmt::Display for Value {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Value::Int(n) => write!(f, "{}", n),
+            Value::Float(n) => write!(f, "{}", n),
+            Value::Str(s) => write!(f, "{}", s),
+            Value::Bool(true) => write!(f, "bujur"),
+            Value::Bool(false) => write!(f, "salah"),
+            Value::Null => write!(f, "puang"),
+            Value::List(items) => {
+                let parts: Vec<String> = items.iter().map(|v| v.to_string()).collect();
+                write!(f, "[{}]", parts.join(", "))
+            }
+            Value::Map(map) => {
+                let parts: Vec<String> = map
+                    .iter()
+                    .map(|(k, v)| format!("\"{}\": {}", k, v))
+                    .collect();
+                write!(f, "{{{}}}", parts.join(", "))
+            }
+            Value::Function { .. } => write!(f, "<gawi>"),
+        }
+    }
+}
+
+struct Scope {
+    vars: HashMap<String, Value>,
+    consts: HashSet<String>,
+}
+
+impl Scope {
+    fn new() -> Self {
+        Self {
+            vars: HashMap::new(),
+            consts: HashSet::new(),
+        }
+    }
+}
+
+enum Signal {
+    None,
+    Return(Value),
+    Break,
+    Continue,
+}
+
+pub struct Interpreter {
+    scopes: Vec<Scope>,
+    frames: Vec<usize>,
+    html_out: String,
+    is_template_mode: bool,
+    base_dir: PathBuf,
+    web_root: Option<PathBuf>,
+    req_method: String,
+    req_path: String,
+    req_get: HashMap<String, String>,
+    req_post: HashMap<String, String>,
+    req_params: HashMap<String, String>,
+    req_cookies: HashMap<String, String>,
+    env_vars: HashMap<String, String>,
+    res_status: u16,
+    res_content_type: String,
+    res_headers: Vec<(String, String)>,
+    res_body_override: Option<String>,
+    halted: bool,
+    db: Option<DbConn>,
+}
+
+impl Interpreter {
+    pub fn new() -> Self {
+        Self {
+            scopes: vec![Scope::new()],
+            frames: vec![0],
+            html_out: String::new(),
+            is_template_mode: false,
+            base_dir: PathBuf::from("."),
+            web_root: None,
+            req_method: String::from("GET"),
+            req_path: String::from("/"),
+            req_get: HashMap::new(),
+            req_post: HashMap::new(),
+            req_params: HashMap::new(),
+            req_cookies: HashMap::new(),
+            env_vars: HashMap::new(),
+            res_status: 200,
+            res_content_type: String::from("text/html; charset=utf-8"),
+            res_headers: Vec::new(),
+            res_body_override: None,
+            halted: false,
+            db: None,
+        }
+    }
+
+    pub fn set_context(
+        &mut self,
+        base_dir: PathBuf,
+        web_root: Option<PathBuf>,
+        is_template_mode: bool,
+    ) {
+        self.base_dir = base_dir;
+        self.web_root = web_root;
+        self.is_template_mode = is_template_mode;
+    }
+
+    pub fn set_env(&mut self, vars: HashMap<String, String>) {
+        self.env_vars = vars;
+    }
+
+    pub fn set_request(
+        &mut self,
+        method: String,
+        path: String,
+        get: HashMap<String, String>,
+        post: HashMap<String, String>,
+        params: HashMap<String, String>,
+        cookies: HashMap<String, String>,
+    ) {
+        self.req_method = method;
+        self.req_path = path;
+        self.req_get = get;
+        self.req_post = post;
+        self.req_params = params;
+        self.req_cookies = cookies;
+    }
+
+    pub fn take_html(&mut self) -> String {
+        std::mem::take(&mut self.html_out)
+    }
+
+    pub fn take_response(&mut self) -> HttpResponse {
+        let body = match self.res_body_override.take() {
+            Some(b) => b,
+            None => std::mem::take(&mut self.html_out),
+        };
+        HttpResponse {
+            status: self.res_status,
+            content_type: self.res_content_type.clone(),
+            headers: std::mem::take(&mut self.res_headers),
+            body,
+        }
+    }
+
+    pub fn eval_program(&mut self, stmts: &[Stmt]) -> Result<Value, String> {
+        let mut last = Value::Null;
+        for stmt in stmts {
+            if self.halted {
+                break;
+            }
+            match self.eval_stmt(stmt, &mut last)? {
+                Signal::None => {}
+                Signal::Return(_) => {
+                    return Err("'bulik' hanya boleh dipakai di dalam fungsi 'gawi'.".to_string());
+                }
+                Signal::Break => {
+                    return Err("'ampih' hanya boleh dipakai di dalam perulangan.".to_string());
+                }
+                Signal::Continue => {
+                    return Err("'tarus' hanya boleh dipakai di dalam perulangan.".to_string());
+                }
+            }
+        }
+        Ok(last)
+    }
+
+    fn eval_block(&mut self, stmts: &[Stmt]) -> Result<Signal, String> {
+        self.scopes.push(Scope::new());
+        let mut dummy = Value::Null;
+        let mut signal = Signal::None;
+
+        for stmt in stmts {
+            if self.halted {
+                break;
+            }
+            let s = self.eval_stmt(stmt, &mut dummy)?;
+            if !matches!(s, Signal::None) {
+                signal = s;
+                break;
+            }
+        }
+
+        self.scopes.pop();
+        Ok(signal)
+    }
+
+    fn eval_stmt(&mut self, stmt: &Stmt, last: &mut Value) -> Result<Signal, String> {
+        match stmt {
+            Stmt::Assign {
+                name,
+                value,
+                is_const,
+            } => {
+                let val = self.eval_expr(value)?;
+                self.set_var(name, val, *is_const)?;
+                *last = Value::Null;
+                Ok(Signal::None)
+            }
+            Stmt::Expr(expr) => {
+                *last = self.eval_expr(expr)?;
+                Ok(Signal::None)
+            }
+            Stmt::If {
+                cond,
+                then_body,
+                elifs,
+                else_body,
+            } => {
+                if self.eval_expr(cond)?.is_truthy() {
+                    return self.eval_block(then_body);
+                }
+                for (elif_cond, elif_body) in elifs {
+                    if self.eval_expr(elif_cond)?.is_truthy() {
+                        return self.eval_block(elif_body);
+                    }
+                }
+                if let Some(body) = else_body {
+                    return self.eval_block(body);
+                }
+                Ok(Signal::None)
+            }
+            Stmt::While { cond, body } => {
+                while self.eval_expr(cond)?.is_truthy() {
+                    match self.eval_block(body)? {
+                        Signal::None | Signal::Continue => {}
+                        Signal::Break => break,
+                        Signal::Return(v) => return Ok(Signal::Return(v)),
+                    }
+                }
+                Ok(Signal::None)
+            }
+            Stmt::ForIn { var, iter, body } => {
+                let iterable = self.eval_expr(iter)?;
+                let items = match iterable {
+                    Value::List(v) => v,
+                    Value::Str(s) => s.chars().map(|c| Value::Str(c.to_string())).collect(),
+                    other => {
+                        return Err(format!(
+                            "Tidak bisa mengulang tipe '{}'. Gunakan daftar, rentang (1..5), atau teks.",
+                            other.type_name()
+                        ));
+                    }
+                };
+
+                for item in items {
+                    self.scopes.push(Scope::new());
+                    self.scopes
+                        .last_mut()
+                        .unwrap()
+                        .vars
+                        .insert(var.clone(), item);
+
+                    let mut dummy = Value::Null;
+                    let mut sig = Signal::None;
+                    for s in body {
+                        let res = self.eval_stmt(s, &mut dummy)?;
+                        if !matches!(res, Signal::None) {
+                            sig = res;
+                            break;
+                        }
+                    }
+                    self.scopes.pop();
+
+                    match sig {
+                        Signal::None | Signal::Continue => {}
+                        Signal::Break => break,
+                        Signal::Return(v) => return Ok(Signal::Return(v)),
+                    }
+                }
+                Ok(Signal::None)
+            }
+            Stmt::FnDef { name, params, body } => {
+                let func = Value::Function {
+                    params: params.clone(),
+                    body: body.clone(),
+                };
+                self.set_var(name, func, false)?;
+                Ok(Signal::None)
+            }
+            Stmt::Return(expr) => {
+                let val = match expr {
+                    Some(e) => self.eval_expr(e)?,
+                    None => Value::Null,
+                };
+                Ok(Signal::Return(val))
+            }
+            Stmt::Include(path_expr) => {
+                let rel = self.eval_expr(path_expr)?.to_string();
+                let resolved = self.resolve_include(&rel)?;
+                let file_label = resolved.display().to_string();
+                let content = fs::read_to_string(&resolved).map_err(|e| {
+                    format!("Gagal membaca file '{}': {}", file_label, e)
+                })?;
+
+                let prev_dir = self.base_dir.clone();
+                if let Some(parent) = resolved.parent() {
+                    self.base_dir = parent.to_path_buf();
+                }
+
+                let (code, line_map) = if self.is_template_mode {
+                    let compiled = template::compile_template(&content)
+                        .map_err(|e| diag::format_error(&file_label, &content, &e, None))?;
+                    (compiled.code, Some(compiled.line_map))
+                } else {
+                    (content.clone(), None)
+                };
+
+                let map_ref = line_map.as_deref();
+                let mut lexer = Lexer::new(&code);
+                let tokens = lexer
+                    .tokenize()
+                    .map_err(|e| diag::format_error(&file_label, &content, &e, map_ref))?;
+                let mut parser = Parser::new(tokens);
+                let inc_stmts = parser
+                    .parse()
+                    .map_err(|e| diag::format_error(&file_label, &content, &e, map_ref))?;
+
+                let mut dummy = Value::Null;
+                let mut sig = Signal::None;
+                for s in &inc_stmts {
+                    if self.halted {
+                        break;
+                    }
+                    let res = self
+                        .eval_stmt(s, &mut dummy)
+                        .map_err(|e| diag::format_error(&file_label, &content, &e, map_ref))?;
+                    if !matches!(res, Signal::None) {
+                        sig = res;
+                        break;
+                    }
+                }
+
+                self.base_dir = prev_dir;
+                Ok(sig)
+            }
+            Stmt::Break => Ok(Signal::Break),
+            Stmt::Continue => Ok(Signal::Continue),
+        }
+    }
+
+    fn eval_expr(&mut self, expr: &Expr) -> Result<Value, String> {
+        match expr {
+            Expr::Int(n) => Ok(Value::Int(*n)),
+            Expr::Float(n) => Ok(Value::Float(*n)),
+            Expr::Str(s) => Ok(Value::Str(s.clone())),
+            Expr::Bool(b) => Ok(Value::Bool(*b)),
+            Expr::Null => Ok(Value::Null),
+            Expr::Ident(name) => self
+                .get_var(name)
+                .ok_or_else(|| format!("Variabel '{}' belum didefinisikan.", name)),
+            Expr::List(items) => {
+                let mut vals = Vec::with_capacity(items.len());
+                for item in items {
+                    vals.push(self.eval_expr(item)?);
+                }
+                Ok(Value::List(vals))
+            }
+            Expr::Map(entries) => {
+                let mut map = BTreeMap::new();
+                for (k_expr, v_expr) in entries {
+                    let k = self.eval_expr(k_expr)?.to_string();
+                    let v = self.eval_expr(v_expr)?;
+                    map.insert(k, v);
+                }
+                Ok(Value::Map(map))
+            }
+            Expr::Index { target, index } => {
+                let target_val = self.eval_expr(target)?;
+                let idx_val = self.eval_expr(index)?;
+                if let Value::Map(map) = target_val {
+                    let key = idx_val.to_string();
+                    return Ok(map.get(&key).cloned().unwrap_or(Value::Null));
+                }
+                let idx = match idx_val {
+                    Value::Int(i) if i >= 0 => i as usize,
+                    Value::Int(i) => return Err(format!("Indeks tidak boleh negatif: {}", i)),
+                    other => {
+                        return Err(format!(
+                            "Indeks harus berupa angka, bukan '{}'.",
+                            other.type_name()
+                        ));
+                    }
+                };
+                match target_val {
+                    Value::List(items) => items.get(idx).cloned().ok_or_else(|| {
+                        format!(
+                            "Indeks {} di luar batas daftar (panjang: {}).",
+                            idx,
+                            items.len()
+                        )
+                    }),
+                    Value::Str(s) => s
+                        .chars()
+                        .nth(idx)
+                        .map(|c| Value::Str(c.to_string()))
+                        .ok_or_else(|| format!("Indeks {} di luar batas teks.", idx)),
+                    other => Err(format!("Tipe '{}' tidak bisa diindeks.", other.type_name())),
+                }
+            }
+            Expr::Range { start, end } => {
+                let s = self.eval_expr(start)?;
+                let e = self.eval_expr(end)?;
+                match (s, e) {
+                    (Value::Int(a), Value::Int(b)) => {
+                        let list = (a..=b).map(Value::Int).collect();
+                        Ok(Value::List(list))
+                    }
+                    _ => Err("Rentang '..' harus memakai angka bulat, contoh: 1..5".to_string()),
+                }
+            }
+            Expr::Unary { op, expr } => {
+                let val = self.eval_expr(expr)?;
+                match op {
+                    UnaryOp::Neg => match val {
+                        Value::Int(n) => Ok(Value::Int(-n)),
+                        Value::Float(f) => Ok(Value::Float(-f)),
+                        other => Err(format!(
+                            "Operator '-' tidak bisa dipakai untuk tipe '{}'.",
+                            other.type_name()
+                        )),
+                    },
+                    UnaryOp::Not => Ok(Value::Bool(!val.is_truthy())),
+                }
+            }
+            Expr::Binary { op, left, right } => {
+                // Short-circuit untuk 'wan' & 'atawa'
+                if matches!(op, BinOp::And) {
+                    let l = self.eval_expr(left)?;
+                    if !l.is_truthy() {
+                        return Ok(Value::Bool(false));
+                    }
+                    let r = self.eval_expr(right)?;
+                    return Ok(Value::Bool(r.is_truthy()));
+                }
+                if matches!(op, BinOp::Or) {
+                    let l = self.eval_expr(left)?;
+                    if l.is_truthy() {
+                        return Ok(Value::Bool(true));
+                    }
+                    let r = self.eval_expr(right)?;
+                    return Ok(Value::Bool(r.is_truthy()));
+                }
+
+                let l = self.eval_expr(left)?;
+                let r = self.eval_expr(right)?;
+                self.eval_binary(op, l, r)
+            }
+            Expr::Call { callee, args } => self.eval_call(callee, args),
+        }
+    }
+
+    fn eval_binary(&self, op: &BinOp, l: Value, r: Value) -> Result<Value, String> {
+        match op {
+            BinOp::Eq => Ok(Value::Bool(l == r)),
+            BinOp::Neq => Ok(Value::Bool(l != r)),
+            BinOp::Add => match (l, r) {
+                (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a + b)),
+                (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a + b)),
+                (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 + b)),
+                (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a + b as f64)),
+                (Value::Str(a), Value::Str(b)) => Ok(Value::Str(format!("{}{}", a, b))),
+                (Value::Str(a), b) => Ok(Value::Str(format!("{}{}", a, b))),
+                (a, Value::Str(b)) => Ok(Value::Str(format!("{}{}", a, b))),
+                (a, b) => Err(format!(
+                    "Tidak bisa menjumlahkan tipe '{}' dengan '{}'.",
+                    a.type_name(),
+                    b.type_name()
+                )),
+            },
+            BinOp::Sub => self.num_op(l, r, |a, b| a - b, |a, b| a - b, "-"),
+            BinOp::Mul => self.num_op(l, r, |a, b| a * b, |a, b| a * b, "*"),
+            BinOp::Div => match (l, r) {
+                (_, Value::Int(0)) => Err("Tidak bisa membagi dengan 0.".to_string()),
+                (_, Value::Float(b)) if b == 0.0 => Err("Tidak bisa membagi dengan 0.".to_string()),
+                (Value::Int(a), Value::Int(b)) => {
+                    if a % b == 0 {
+                        Ok(Value::Int(a / b))
+                    } else {
+                        Ok(Value::Float(a as f64 / b as f64))
+                    }
+                }
+                (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a / b)),
+                (Value::Int(a), Value::Float(b)) => Ok(Value::Float(a as f64 / b)),
+                (Value::Float(a), Value::Int(b)) => Ok(Value::Float(a / b as f64)),
+                (a, b) => Err(format!(
+                    "Tidak bisa membagi tipe '{}' dengan '{}'.",
+                    a.type_name(),
+                    b.type_name()
+                )),
+            },
+            BinOp::Mod => match (l, r) {
+                (_, Value::Int(0)) => Err("Tidak bisa melakukan modulo dengan 0.".to_string()),
+                (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a % b)),
+                (a, b) => Err(format!(
+                    "Operator '%' hanya untuk angka bulat, bukan '{}' dan '{}'.",
+                    a.type_name(),
+                    b.type_name()
+                )),
+            },
+            BinOp::Lt => self.cmp_op(l, r, |a, b| a < b, "<"),
+            BinOp::LtEq => self.cmp_op(l, r, |a, b| a <= b, "<="),
+            BinOp::Gt => self.cmp_op(l, r, |a, b| a > b, ">"),
+            BinOp::GtEq => self.cmp_op(l, r, |a, b| a >= b, ">="),
+            BinOp::And | BinOp::Or => unreachable!(),
+        }
+    }
+
+    fn num_op<FI, FF>(
+        &self,
+        l: Value,
+        r: Value,
+        fi: FI,
+        ff: FF,
+        sym: &str,
+    ) -> Result<Value, String>
+    where
+        FI: Fn(i64, i64) -> i64,
+        FF: Fn(f64, f64) -> f64,
+    {
+        match (l, r) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Int(fi(a, b))),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Float(ff(a, b))),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Float(ff(a as f64, b))),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Float(ff(a, b as f64))),
+            (a, b) => Err(format!(
+                "Operator '{}' tidak bisa dipakai untuk '{}' dan '{}'.",
+                sym,
+                a.type_name(),
+                b.type_name()
+            )),
+        }
+    }
+
+    fn cmp_op<F>(&self, l: Value, r: Value, f: F, sym: &str) -> Result<Value, String>
+    where
+        F: Fn(f64, f64) -> bool,
+    {
+        match (l, r) {
+            (Value::Int(a), Value::Int(b)) => Ok(Value::Bool(f(a as f64, b as f64))),
+            (Value::Float(a), Value::Float(b)) => Ok(Value::Bool(f(a, b))),
+            (Value::Int(a), Value::Float(b)) => Ok(Value::Bool(f(a as f64, b))),
+            (Value::Float(a), Value::Int(b)) => Ok(Value::Bool(f(a, b as f64))),
+            (a, b) => Err(format!(
+                "Operator '{}' tidak bisa membandingkan '{}' dan '{}'.",
+                sym,
+                a.type_name(),
+                b.type_name()
+            )),
+        }
+    }
+
+    fn eval_call(&mut self, callee: &str, args: &[Expr]) -> Result<Value, String> {
+        let mut arg_vals = Vec::with_capacity(args.len());
+        for a in args {
+            arg_vals.push(self.eval_expr(a)?);
+        }
+
+        // Fungsi bawaan (built-in)
+        match callee {
+            "padah" => {
+                let parts: Vec<String> = arg_vals.iter().map(|v| v.to_string()).collect();
+                println!("{}", parts.join(" "));
+                return Ok(Value::Null);
+            }
+            "panjang" => {
+                if arg_vals.len() != 1 {
+                    return Err("panjang() memerlukan tepat 1 argumen.".to_string());
+                }
+                return match &arg_vals[0] {
+                    Value::Str(s) => Ok(Value::Int(s.chars().count() as i64)),
+                    Value::List(items) => Ok(Value::Int(items.len() as i64)),
+                    Value::Map(map) => Ok(Value::Int(map.len() as i64)),
+                    other => Err(format!(
+                        "panjang() tidak bisa dipakai untuk tipe '{}'.",
+                        other.type_name()
+                    )),
+                };
+            }
+            "teks" => {
+                if arg_vals.len() != 1 {
+                    return Err("teks() memerlukan tepat 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(arg_vals[0].to_string()));
+            }
+            "angka" => {
+                if arg_vals.len() != 1 {
+                    return Err("angka() memerlukan tepat 1 argumen.".to_string());
+                }
+                return match &arg_vals[0] {
+                    Value::Int(n) => Ok(Value::Int(*n)),
+                    Value::Float(f) => Ok(Value::Int(*f as i64)),
+                    Value::Str(s) => {
+                        let trimmed = s.trim();
+                        if let Ok(i) = trimmed.parse::<i64>() {
+                            Ok(Value::Int(i))
+                        } else if let Ok(f) = trimmed.parse::<f64>() {
+                            Ok(Value::Float(f))
+                        } else {
+                            Err(format!("Tidak bisa mengubah '{}' menjadi angka.", s))
+                        }
+                    }
+                    other => Err(format!(
+                        "Tidak bisa mengubah tipe '{}' menjadi angka.",
+                        other.type_name()
+                    )),
+                };
+            }
+            "jenis" => {
+                if arg_vals.len() != 1 {
+                    return Err("jenis() memerlukan tepat 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(arg_vals[0].type_name().to_string()));
+            }
+            "__raw" => {
+                for v in &arg_vals {
+                    self.html_out.push_str(&v.to_string());
+                }
+                return Ok(Value::Null);
+            }
+            "__esc" => {
+                for v in &arg_vals {
+                    self.html_out.push_str(&escape_html(&v.to_string()));
+                }
+                return Ok(Value::Null);
+            }
+            "req_get" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("req_get(kunci) atau req_get(kunci, default) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let key = arg_vals[0].to_string();
+                if let Some(val) = self.req_get.get(&key) {
+                    return Ok(Value::Str(val.clone()));
+                }
+                let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
+                return Ok(default_val);
+            }
+            "req_post" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("req_post(kunci) atau req_post(kunci, default) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let key = arg_vals[0].to_string();
+                if let Some(val) = self.req_post.get(&key) {
+                    return Ok(Value::Str(val.clone()));
+                }
+                let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
+                return Ok(default_val);
+            }
+            "req_param" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("req_param(kunci) atau req_param(kunci, default) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let key = arg_vals[0].to_string();
+                if let Some(val) = self.req_params.get(&key) {
+                    return Ok(Value::Str(val.clone()));
+                }
+                let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
+                return Ok(default_val);
+            }
+            "req_metode" => {
+                return Ok(Value::Str(self.req_method.clone()));
+            }
+            "req_jalur" => {
+                return Ok(Value::Str(self.req_path.clone()));
+            }
+            "kirim_json" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("kirim_json(data) atau kirim_json(data, status) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                if let Some(Value::Int(code)) = arg_vals.get(1) {
+                    self.res_status = *code as u16;
+                }
+                self.res_content_type = String::from("application/json; charset=utf-8");
+                self.res_body_override = Some(value_to_json(&arg_vals[0]));
+                self.halted = true;
+                return Ok(Value::Null);
+            }
+            "alihkan" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("alihkan(url) atau alihkan(url, status) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let url = arg_vals[0].to_string();
+                self.res_status = match arg_vals.get(1) {
+                    Some(Value::Int(code)) => *code as u16,
+                    _ => 302,
+                };
+                self.res_headers.push((String::from("Location"), url));
+                self.res_body_override = Some(String::new());
+                self.halted = true;
+                return Ok(Value::Null);
+            }
+            "kuki_simpan" => {
+                if arg_vals.len() < 2 || arg_vals.len() > 3 {
+                    return Err("kuki_simpan(nama, nilai) atau kuki_simpan(nama, nilai, detik) memerlukan 2 atau 3 argumen.".to_string());
+                }
+                let name = arg_vals[0].to_string();
+                let val = arg_vals[1].to_string();
+                let mut cookie = format!("{}={}; Path=/; HttpOnly; SameSite=Lax", name, val);
+                if let Some(Value::Int(secs)) = arg_vals.get(2) {
+                    cookie.push_str(&format!("; Max-Age={}", secs));
+                }
+                self.res_headers.push((String::from("Set-Cookie"), cookie));
+                self.req_cookies.insert(name, val);
+                return Ok(Value::Bool(true));
+            }
+            "kuki_baca" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("kuki_baca(nama) atau kuki_baca(nama, default) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let name = arg_vals[0].to_string();
+                if let Some(val) = self.req_cookies.get(&name) {
+                    return Ok(Value::Str(val.clone()));
+                }
+                let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
+                return Ok(default_val);
+            }
+            "kuki_hapus" => {
+                if arg_vals.len() != 1 {
+                    return Err("kuki_hapus(nama) memerlukan 1 argumen.".to_string());
+                }
+                let name = arg_vals[0].to_string();
+                let cookie = format!("{}=; Path=/; Max-Age=0; HttpOnly", name);
+                self.res_headers.push((String::from("Set-Cookie"), cookie));
+                self.req_cookies.remove(&name);
+                return Ok(Value::Bool(true));
+            }
+            "status_http" => {
+                if arg_vals.len() != 1 {
+                    return Err("status_http(kode) memerlukan 1 argumen angka.".to_string());
+                }
+                match arg_vals[0] {
+                    Value::Int(code) => {
+                        self.res_status = code as u16;
+                        return Ok(Value::Null);
+                    }
+                    _ => return Err("Kode status_http harus berupa angka, contoh: 201 atau 404.".to_string()),
+                }
+            }
+            "header_http" => {
+                if arg_vals.len() != 2 {
+                    return Err("header_http(nama, nilai) memerlukan 2 argumen.".to_string());
+                }
+                self.res_headers
+                    .push((arg_vals[0].to_string(), arg_vals[1].to_string()));
+                return Ok(Value::Null);
+            }
+            "env" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("env(kunci) atau env(kunci, default) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let key = arg_vals[0].to_string();
+                if let Some(val) = self.env_vars.get(&key) {
+                    return Ok(Value::Str(val.clone()));
+                }
+                if let Ok(val) = std::env::var(&key) {
+                    return Ok(Value::Str(val));
+                }
+                let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
+                return Ok(default_val);
+            }
+            "db_sambung" => {
+                if arg_vals.len() != 1 {
+                    return Err(
+                        "db_sambung(url) memerlukan 1 argumen, contoh: db_sambung(\"mysql://root:@127.0.0.1:3306/waja_toko\")"
+                            .to_string(),
+                    );
+                }
+                let url = arg_vals[0].to_string();
+                let conn = DbConn::connect(&url)?;
+                self.db = Some(conn);
+                return Ok(Value::Bool(true));
+            }
+            "db_cari" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err(
+                        "db_cari(sql) atau db_cari(sql, [param]) memerlukan 1 atau 2 argumen."
+                            .to_string(),
+                    );
+                }
+                let sql = arg_vals[0].to_string();
+                let params = match arg_vals.get(1) {
+                    Some(Value::List(items)) => items.clone(),
+                    Some(other) => {
+                        return Err(format!(
+                            "Parameter kedua db_cari() harus berupa daftar [...], bukan '{}'.",
+                            other.type_name()
+                        ));
+                    }
+                    None => Vec::new(),
+                };
+                let db = self.db.as_mut().ok_or_else(|| {
+                    "Belum tersambung ke database. Panggil db_sambung(\"mysql://...\") terlebih dahulu."
+                        .to_string()
+                })?;
+                return db.query(&sql, &params);
+            }
+            "db_gawi" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err(
+                        "db_gawi(sql) atau db_gawi(sql, [param]) memerlukan 1 atau 2 argumen."
+                            .to_string(),
+                    );
+                }
+                let sql = arg_vals[0].to_string();
+                let params = match arg_vals.get(1) {
+                    Some(Value::List(items)) => items.clone(),
+                    Some(other) => {
+                        return Err(format!(
+                            "Parameter kedua db_gawi() harus berupa daftar [...], bukan '{}'.",
+                            other.type_name()
+                        ));
+                    }
+                    None => Vec::new(),
+                };
+                let db = self.db.as_mut().ok_or_else(|| {
+                    "Belum tersambung ke database. Panggil db_sambung(\"mysql://...\") terlebih dahulu."
+                        .to_string()
+                })?;
+                let affected = db.execute(&sql, &params)?;
+                return Ok(Value::Int(affected));
+            }
+            _ => {}
+        }
+
+        // Fungsi buatan user (gawi)
+        let func = self
+            .get_var(callee)
+            .ok_or_else(|| format!("Fungsi '{}' tidak ditemukan.", callee))?;
+
+        let (params, body) = match func {
+            Value::Function { params, body } => (params, body),
+            other => {
+                return Err(format!(
+                    "'{}' bertipe '{}', bukan fungsi 'gawi'.",
+                    callee,
+                    other.type_name()
+                ));
+            }
+        };
+
+        if arg_vals.len() != params.len() {
+            return Err(format!(
+                "Fungsi '{}' memerlukan {} argumen, tetapi diberikan {}.",
+                callee,
+                params.len(),
+                arg_vals.len()
+            ));
+        }
+
+        let mut fn_scope = Scope::new();
+        for (p, v) in params.into_iter().zip(arg_vals.into_iter()) {
+            fn_scope.vars.insert(p, v);
+        }
+
+        self.frames.push(self.scopes.len());
+        self.scopes.push(fn_scope);
+
+        let mut dummy = Value::Null;
+        let mut ret = Value::Null;
+        for stmt in &body {
+            match self.eval_stmt(stmt, &mut dummy)? {
+                Signal::None => {}
+                Signal::Return(v) => {
+                    ret = v;
+                    break;
+                }
+                Signal::Break => {
+                    self.scopes.pop();
+                    self.frames.pop();
+                    return Err("'ampih' tidak boleh dipakai di luar perulangan.".to_string());
+                }
+                Signal::Continue => {
+                    self.scopes.pop();
+                    self.frames.pop();
+                    return Err("'tarus' tidak boleh dipakai di luar perulangan.".to_string());
+                }
+            }
+        }
+
+        self.scopes.pop();
+        self.frames.pop();
+        Ok(ret)
+    }
+
+    fn resolve_include(&self, rel: &str) -> Result<PathBuf, String> {
+        let local = self.base_dir.join(rel);
+        if local.is_file() {
+            return Ok(local);
+        }
+        if let Some(root) = &self.web_root {
+            let from_root = root.join(rel.trim_start_matches('/'));
+            if from_root.is_file() {
+                return Ok(from_root);
+            }
+        }
+        Err(format!("File '{}' tidak ditemukan untuk perintah 'ambil'.", rel))
+    }
+
+    fn get_var(&self, name: &str) -> Option<Value> {
+        for scope in self.scopes.iter().rev() {
+            if let Some(v) = scope.vars.get(name) {
+                return Some(v.clone());
+            }
+        }
+        None
+    }
+
+    fn set_var(&mut self, name: &str, val: Value, is_const: bool) -> Result<(), String> {
+        let frame_start = *self.frames.last().unwrap();
+
+        for i in (frame_start..self.scopes.len()).rev() {
+            if self.scopes[i].vars.contains_key(name) {
+                if self.scopes[i].consts.contains(name) {
+                    return Err(format!(
+                        "Konstanta '{}' bersifat 'tatap', tidak bisa diubah nilainya.",
+                        name
+                    ));
+                }
+                if is_const {
+                    self.scopes[i].consts.insert(name.to_string());
+                }
+                self.scopes[i].vars.insert(name.to_string(), val);
+                return Ok(());
+            }
+        }
+
+        let current = self.scopes.last_mut().unwrap();
+        if is_const {
+            current.consts.insert(name.to_string());
+        }
+        current.vars.insert(name.to_string(), val);
+        Ok(())
+    }
+}
+
+fn escape_html(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#39;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn value_to_json(val: &Value) -> String {
+    match val {
+        Value::Null => "null".to_string(),
+        Value::Bool(true) => "true".to_string(),
+        Value::Bool(false) => "false".to_string(),
+        Value::Int(n) => n.to_string(),
+        Value::Float(f) => {
+            if f.is_finite() {
+                f.to_string()
+            } else {
+                "null".to_string()
+            }
+        }
+        Value::Str(s) => format!("\"{}\"", escape_json_str(s)),
+        Value::List(items) => {
+            let parts: Vec<String> = items.iter().map(value_to_json).collect();
+            format!("[{}]", parts.join(","))
+        }
+        Value::Map(map) => {
+            let parts: Vec<String> = map
+                .iter()
+                .map(|(k, v)| format!("\"{}\":{}", escape_json_str(k), value_to_json(v)))
+                .collect();
+            format!("{{{}}}", parts.join(","))
+        }
+        Value::Function { .. } => "\"<gawi>\"".to_string(),
+    }
+}
+
+fn escape_json_str(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for ch in input.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out
+}

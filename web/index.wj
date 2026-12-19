@@ -1,0 +1,99 @@
+{# Contoh halaman web Full-Stack Waja (.wj) dengan Tailwind CSS #}
+{%
+  tatap JUDUL = "Waja Web - Full-Stack Bahasa Banjar"
+  mun req_metode() == "POST":
+    ngaran_post = req_post("ngaran", "")
+    mun panjang(ngaran_post) > 0:
+      kuki_simpan("ngaran_user", ngaran_post, 86400)
+    tuntung
+  tuntung
+  ngaran = req_post("ngaran", req_get("ngaran", kuki_baca("ngaran_user", "Urang Banjar")))
+  pesan = req_post("pesan", "")
+  metode = req_metode()
+  wadai = ["Bingka Kentang", "Amparan Tatak", "Sari Muka", "Ipau", "Kue Lam", "Putri Selat"]
+%}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ JUDUL }}</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+
+  {% ambil "komponen/navbar.wj" %}
+
+  <main class="max-w-3xl mx-auto px-6 py-12 space-y-8">
+    <!-- Header -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-8 shadow-xl">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold mb-4">
+        Waja v0.2 &bull; Pure Rust Web Engine
+      </div>
+      <h1 class="text-3xl sm:text-4xl font-bold tracking-tight">
+        Halo, <span class="text-amber-400">{{ ngaran }}</span>!
+      </h1>
+      <p class="mt-2 text-slate-400">
+        Halaman ini dirender langsung oleh mesin <strong>Waja</strong> (tanpa PHP, tanpa XAMPP) dengan metode
+        <code class="px-1.5 py-0.5 rounded bg-slate-800 text-sky-400">{{ metode }}</code>.
+      </p>
+
+      {% mun panjang(pesan) > 0: %}
+        <div class="mt-5 p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200">
+          <p class="text-xs uppercase tracking-wider text-amber-400 font-semibold">Pesan Pian:</p>
+          <p class="mt-1 text-lg">{{ pesan }}</p>
+        </div>
+      {% tuntung %}
+    </section>
+
+    <!-- Form Interaktif (POST) -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-8">
+      <h2 class="text-xl font-semibold mb-4">Tes Form Dinamis (POST)</h2>
+      <form method="POST" action="/" class="space-y-4">
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Ngaran Pian</label>
+          <input
+            type="text"
+            name="ngaran"
+            value="{{ ngaran }}"
+            placeholder="Contoh: Joko"
+            class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none"
+          />
+        </div>
+        <div>
+          <label class="block text-sm text-slate-300 mb-1">Tulis Pesan</label>
+          <input
+            type="text"
+            name="pesan"
+            placeholder="Waja sampai kaputing!"
+            class="w-full px-4 py-2.5 rounded-xl bg-slate-950 border border-slate-700 focus:border-amber-400 focus:outline-none"
+          />
+        </div>
+        <button
+          type="submit"
+          class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-semibold transition cursor-pointer"
+        >
+          Kirim Pesan
+        </button>
+      </form>
+    </section>
+
+    <!-- Perulangan Waja di HTML -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-8">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-xl font-semibold">Daftar Wadai Banjar</h2>
+        <span class="text-sm text-slate-400">{{ panjang(wadai) }} macam</span>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {% ulang item di wadai: %}
+          <div class="p-4 rounded-xl bg-slate-950 border border-slate-800 hover:border-amber-400/50 transition">
+            <p class="font-medium text-slate-100">{{ item }}</p>
+            <p class="text-xs text-slate-500 mt-1">Khas Kalimantan Selatan</p>
+          </div>
+        {% tuntung %}
+      </div>
+    </section>
+  </main>
+
+</body>
+</html>

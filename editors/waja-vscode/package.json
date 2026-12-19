@@ -1,0 +1,52 @@
+{
+  "name": "waja-lang",
+  "displayName": "Waja Language Support",
+  "description": "Syntax highlighting, komentar, dan logo resmi untuk bahasa pemrograman Waja (.wj)",
+  "version": "1.0.0",
+  "publisher": "jokobim12",
+  "icon": "icons/waja-mascot.png",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:waja"
+  ],
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Themes"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "waja",
+        "aliases": [
+          "Waja",
+          "waja"
+        ],
+        "extensions": [
+          ".wj"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/waja-wordmark.svg",
+          "dark": "./icons/waja-wordmark.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "waja",
+        "scopeName": "source.waja",
+        "path": "./syntaxes/waja.tmLanguage.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "waja-icons",
+        "label": "Waja File Icons",
+        "path": "./icons/waja-icon-theme.json"
+      }
+    ]
+  }
+}

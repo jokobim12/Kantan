@@ -243,16 +243,16 @@ arah_get("/api/hello", "app/api/hello.tn")
 
     let header = r#"{{-- Layout <head> dan pembuka halaman bersama --}}
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="h-full">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ judul }} - {{ env("APP_NAMA", "Kantan") }}</title>
   <link rel="stylesheet" href="/kantan.css">
 </head>
-<body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
+<body class="min-h-screen bg-neutral-100 text-neutral-900 antialiased flex flex-col" style="min-height:100vh;display:flex;flex-direction:column;">
   @ambil("views/components/navbar.viu.tn")
-  <main class="flex-1 flex items-center justify-center px-6">
+  <main class="flex-1 flex items-center justify-center px-6 py-8" style="flex:1 1 0%;">
 "#;
     write_file(&root.join("views/components/header.viu.tn"), header)?;
 
@@ -278,7 +278,7 @@ arah_get("/api/hello", "app/api/hello.tn")
     write_file(&root.join("views/components/navbar.viu.tn"), navbar)?;
 
     let footer = r#"  </main>
-  <footer class="h-12 shrink-0 bg-white border-t border-neutral-200">
+  <footer class="h-12 shrink-0 bg-white border-t border-neutral-200 mt-auto" style="margin-top:auto;">
     <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between text-xs text-neutral-500">
       <span>Kantan v1.0.0 - Rust Native Engine</span>
       <span>Waja Sampai Kaputing</span>

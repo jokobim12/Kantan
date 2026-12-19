@@ -33,8 +33,8 @@ waja migrasi
 
 | Ekstensi | Peran |
 | :--- | :--- |
-| `.wj` | Kode logika / backend murni (`arah/web.wj`, `model/*.wj`, `api/*.wj`, `migrasi/*.wj`) |
-| `.vista.wj` | Template tampilan HTML + Tailwind (`halaman/*.vista.wj`, `komponen/*.vista.wj`) |
+| `.wj` | Kode logika / backend murni (`arah/web.wj`, `mesin/model/*.wj`, `mesin/api/*.wj`, `basisdata/migrasi/*.wj`) |
+| `.vista.wj` | Template tampilan HTML + Tailwind (`tampilan/halaman/*.vista.wj`, `tampilan/komponen/*.vista.wj`) |
 
 ## Tag Template Vista (`.vista.wj`)
 

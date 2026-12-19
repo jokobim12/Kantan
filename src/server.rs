@@ -25,7 +25,9 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
         .unwrap_or(1010);
-    let is_framework = root.join("halaman").is_dir() || root.join("arah").join("web.wj").is_file();
+    let is_framework = root.join("arah").join("web.wj").is_file()
+        || root.join("tampilan").join("halaman").is_dir()
+        || root.join("halaman").is_dir();
 
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr)
@@ -431,7 +433,13 @@ fn resolve_file(
                 return Some(found);
             }
         }
-        // 2. Halaman/Views: halaman/... (termasuk dynamic route [id].wj)
+        // 2. Halaman/Views: tampilan/halaman/... atau halaman/...
+        let tampilan_halaman = root.join("tampilan").join("halaman");
+        if tampilan_halaman.is_dir() {
+            if let Some(found) = resolve_in_dir(&tampilan_halaman, &clean) {
+                return Some(found);
+            }
+        }
         let halaman_dir = root.join("halaman");
         if let Some(found) = resolve_in_dir(&halaman_dir, &clean) {
             return Some(found);

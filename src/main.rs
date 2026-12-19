@@ -79,7 +79,10 @@ fn main() {
             }
         }
         "jalan" => {
-            let default_dir = if Path::new("halaman").is_dir() {
+            let default_dir = if Path::new("arah/web.wj").is_file()
+                || Path::new("tampilan/halaman").is_dir()
+                || Path::new("halaman").is_dir()
+            {
                 "."
             } else if Path::new("web").is_dir() {
                 "web"
@@ -205,11 +208,11 @@ fn print_help() {
     println!();
     println!("Cara pakai:");
     println!("  waja baru <nama>                      Buat proyek web full-stack baru");
-    println!("  waja bikin halaman <nama>             Generate halaman baru di halaman/<nama>.wj");
-    println!("  waja bikin komponen <nama>            Generate komponen baru di komponen/<nama>.wj");
-    println!("  waja bikin model <nama>               Generate model baru di model/<nama>.wj");
-    println!("  waja bikin api <nama>                 Generate REST API baru di api/<nama>.wj");
-    println!("  waja bikin migrasi <nama>             Generate file migrasi baru di migrasi/");
+    println!("  waja bikin halaman <nama>             Generate halaman di tampilan/halaman/<nama>.vista.wj");
+    println!("  waja bikin komponen <nama>            Generate komponen di tampilan/komponen/<nama>.vista.wj");
+    println!("  waja bikin model <nama>               Generate model di mesin/model/<nama>.wj");
+    println!("  waja bikin api <nama>                 Generate REST API di mesin/api/<nama>.wj");
+    println!("  waja bikin migrasi <nama>             Generate migrasi di basisdata/migrasi/");
     println!("  waja migrasi                          Buat database & jalankan migrasi MySQL dari .env");
     println!("  waja pasang-editor                    Pasang warna syntax, logo WAJA & error checker ke VS Code");
     println!("  waja jalan [folder] [port]            Nyalakan Web Server bawaan");

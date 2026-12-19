@@ -280,11 +280,8 @@ pub fn create_project(name: &str) -> Result<(), String> {
   <!-- Kolom Kiri: Profil Pencipta & Waja -->
   <div class="lg:col-span-7 p-9 border-b lg:border-b-0 lg:border-r border-neutral-200 flex flex-col justify-between gap-6">
     <div>
-      <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Tentang Pencipta</p>
-      <h1 class="mt-2.5 text-3xl font-bold tracking-tight text-neutral-900">Joko Bimantaro</h1>
-      <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
-        <strong>Jokobim</strong> merujuk pada identitas digital dari <strong>Joko Bimantaro</strong>, seorang pengembang perangkat lunak (Full-Stack Web &amp; Game Developer) sekaligus mahasiswa program studi D3 Teknologi Informasi di Politeknik Negeri Tanah Laut (Politala), Kalimantan Selatan.
-      </p>
+      <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Tentang Waja</p>
+      <h1 class="mt-2.5 text-3xl font-bold tracking-tight text-neutral-900">Waja</h1>
       <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
         <strong>Waja</strong> diciptakan sebagai bahasa pemrograman dan framework web full-stack berbahasa Banjar yang ringan, cepat, dan dibangun murni menggunakan Rust tanpa dependensi eksternal.
       </p>
@@ -302,7 +299,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
 
   <!-- Kolom Kanan: Ringkasan Identitas -->
   <div class="lg:col-span-5 p-9 bg-neutral-50 flex flex-col justify-center">
-    <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Informasi</p>
+    <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Informasi Pencipta</p>
     <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
       <div class="px-3.5 py-3 flex items-center justify-between gap-4">
         <span class="text-neutral-500">Nama</span>

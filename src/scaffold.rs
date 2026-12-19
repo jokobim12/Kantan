@@ -66,6 +66,9 @@ pub fn install_editor_extension() -> Result<(), String> {
         write_file(&target.join("icons/waja-wordmark.svg"), EXT_ICON_SVG)?;
         write_file(&target.join("icons/waja-icon-theme.json"), EXT_ICON_THEME)?;
 
+        // Daftarkan ke extensions.json agar VS Code modern langsung mengenalinya otomatis
+        let _ = register_in_extensions_json(ext_root, &target, "jokobim12.waja-lang", "1.0.0");
+
         println!("[OK] Ekstensi Waja terpasang di {} ({})", label, target.display());
         installed_count += 1;
     }
@@ -80,6 +83,57 @@ pub fn install_editor_extension() -> Result<(), String> {
     println!();
     println!("Selesai! Restart atau Reload editor kamu (Ctrl+Shift+P -> Developer: Reload Window).");
     Ok(())
+}
+
+fn register_in_extensions_json(
+    ext_root: &Path,
+    target_dir: &Path,
+    ext_id: &str,
+    version: &str,
+) -> Result<(), String> {
+    let reg_path = ext_root.join("extensions.json");
+    if !reg_path.is_file() {
+        return Ok(());
+    }
+
+    let content = fs::read_to_string(&reg_path).map_err(|e| e.to_string())?;
+    let rel = target_dir
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| format!("{}-{}", ext_id, version));
+
+    let norm_path = target_dir.to_string_lossy().replace('\\', "/");
+    let uri_path = if norm_path.starts_with('/') {
+        norm_path
+    } else {
+        format!("/{}", norm_path)
+    };
+
+    let entry = format!(
+        "{{\"identifier\":{{\"id\":\"{}\"}},\"version\":\"{}\",\"location\":{{\"$mid\":1,\"path\":\"{}\",\"scheme\":\"file\"}},\"relativeLocation\":\"{}\"}}",
+        ext_id, version, uri_path, rel
+    );
+
+    // Jika sudah ada entri lama untuk ext_id, ganti saja versinya atau lewati jika sudah sama
+    if content.contains(&format!("\"id\":\"{}\"", ext_id))
+        && content.contains(&format!("\"relativeLocation\":\"{}\"", rel))
+    {
+        return Ok(());
+    }
+
+    let trimmed = content.trim();
+    if !trimmed.starts_with('[') || !trimmed.ends_with(']') {
+        return Ok(());
+    }
+
+    let inner = trimmed[1..trimmed.len() - 1].trim();
+    let updated = if inner.is_empty() {
+        format!("[{}]", entry)
+    } else {
+        format!("[{},{}]", inner, entry)
+    };
+
+    fs::write(&reg_path, updated).map_err(|e| e.to_string())
 }
 
 /// Membaca file `.env` dari folder proyek menjadi HashMap.

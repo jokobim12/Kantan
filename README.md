@@ -1,6 +1,5 @@
 ﻿<p align="center">
   <img src="assets/waja-mascot.png" alt="Maskot Bekantan Waja" width="140" />
-  <img src="assets/waja-logo.png" alt="Logo Waja" width="180" />
 </p>
 
 # Waja

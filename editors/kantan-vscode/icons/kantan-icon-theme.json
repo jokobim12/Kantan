@@ -1,7 +1,7 @@
 {
   "iconDefinitions": {
     "_kantan": {
-      "iconPath": "./kantan-badge.svg"
+      "iconPath": "./kantan-badge.png"
     },
     "_kantan_viu": {
       "iconPath": "./kantan-tn.svg"

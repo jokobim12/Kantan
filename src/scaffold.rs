@@ -16,7 +16,7 @@ const EXT_LANG_CONFIG: &str = include_str!("../editors/kantan-vscode/language-co
 const EXT_EXTENSION_JS: &str = include_str!("../editors/kantan-vscode/extension.js");
 const EXT_GRAMMAR_JSON: &str =
     include_str!("../editors/kantan-vscode/syntaxes/kantan.tmLanguage.json");
-const EXT_BADGE_SVG: &str = include_str!("../editors/kantan-vscode/icons/kantan-badge.svg");
+const EXT_BADGE_PNG: &[u8] = include_bytes!("../assets/kantan-badge.png");
 const EXT_TN_SVG: &str = include_str!("../editors/kantan-vscode/icons/kantan-tn.svg");
 const EXT_ICON_THEME: &str = include_str!("../editors/kantan-vscode/icons/kantan-icon-theme.json");
 
@@ -75,7 +75,8 @@ pub fn install_editor_extension() -> Result<(), String> {
             &target.join("syntaxes/kantan.tmLanguage.json"),
             EXT_GRAMMAR_JSON,
         )?;
-        write_file(&target.join("icons/kantan-badge.svg"), EXT_BADGE_SVG)?;
+        fs::write(target.join("icons/kantan-badge.png"), EXT_BADGE_PNG)
+            .map_err(|e| format!("Gagal menulis ikon kantan-badge.png di {}: {}", label, e))?;
         write_file(&target.join("icons/kantan-tn.svg"), EXT_TN_SVG)?;
         write_file(&target.join("icons/kantan-icon-theme.json"), EXT_ICON_THEME)?;
 
@@ -256,7 +257,7 @@ arah_get("/api/halo", "mesin/api/halo.tn")
 <header class="h-14 shrink-0 bg-white border-b border-neutral-200">
   <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between">
     <a href="/" class="flex items-center gap-3">
-      <img src="/kantan-logo.svg" alt="Kantan" class="h-8 w-auto" />
+      <img src="/kantan-logo.png" alt="Kantan" class="h-8 w-auto" />
       <span class="px-2 py-0.5 text-xs font-mono bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-sm">v1.0.0</span>
     </a>
     <nav class="flex items-center gap-6 text-sm">
@@ -362,7 +363,8 @@ arah_get("/api/halo", "mesin/api/halo.tn")
 @ambil("tampilan/komponen/kaki.viu.tn")
 "#;
     write_file(&root.join("tampilan/halaman/index.viu.tn"), index)?;
-    write_file(&root.join("publik/kantan-logo.svg"), EXT_BADGE_SVG)?;
+    fs::write(&root.join("publik/kantan-logo.png"), EXT_BADGE_PNG)
+        .map_err(|e| format!("Gagal menulis logo Kantan: {}", e))?;
 
     let tentang = r#"@kantan
   judul = "Tentang"

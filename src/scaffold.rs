@@ -146,165 +146,129 @@ pub fn create_project(name: &str) -> Result<(), String> {
     );
     write_file(&root.join("waja.toml"), &toml_content)?;
 
-    let kepala = r#"{# Layout <head> bersama untuk semua halaman #}
+    let kepala = r#"{# Layout <head> dan pembuka halaman bersama #}
 <!DOCTYPE html>
 <html lang="id">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ judul }} - {{ env("APP_NAMA", "Waja App") }}</title>
+  <title>{{ judul }} - {{ env("APP_NAMA", "Waja") }}</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link rel="stylesheet" href="/gaya.css">
 </head>
-<body class="min-h-screen bg-slate-50 text-slate-900 flex flex-col antialiased">
+<body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
   {% ambil "komponen/navbar.wj" %}
-  <main class="flex-1 max-w-4xl w-full mx-auto px-6 py-10">
+  <main class="flex-1 flex items-center justify-center px-6">
 "#;
     write_file(&root.join("komponen/kepala.wj"), kepala)?;
 
-    let navbar = r#"{# Komponen Navbar #}
+    let navbar = r#"{# Komponen Header Bersama #}
 {% jalur = req_jalur() %}
-<nav class="bg-white border-b border-slate-200 sticky top-0 z-10">
-  <div class="max-w-4xl mx-auto px-6 h-16 flex items-center justify-between">
-    <a href="/" class="font-extrabold text-xl tracking-tight text-orange-600">
-      {{ env("APP_NAMA", "Waja") }}
+<header class="h-14 shrink-0 bg-white border-b border-neutral-200">
+  <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between">
+    <a href="/" class="flex items-center gap-3">
+      <img src="/waja-logo.svg" alt="Waja" class="h-7 w-7" />
+      <span class="text-sm font-semibold text-neutral-900">{{ env("APP_NAMA", "Waja") }}</span>
+      <span class="px-2 py-0.5 text-xs font-mono bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-sm">v1.0.0</span>
     </a>
-    <div class="flex items-center gap-6 text-sm font-medium">
-      <a href="/" class="{% mun jalur == "/": %}text-orange-600{% lain: %}text-slate-600 hover:text-slate-900{% tuntung %}">
-        Beranda
-      </a>
-      <a href="/tentang" class="{% mun jalur == "/tentang": %}text-orange-600{% lain: %}text-slate-600 hover:text-slate-900{% tuntung %}">
-        Tentang
-      </a>
-      <a href="/api/halo" target="_blank" class="text-slate-600 hover:text-emerald-600">
-        API &nearr;
-      </a>
-    </div>
+    <nav class="flex items-center gap-6 text-sm">
+      <a href="/" class="{% mun jalur == "/": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Beranda</a>
+      <a href="/tentang" class="{% mun jalur == "/tentang": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Tentang</a>
+      <a href="/artikel/waja-framework" class="{% mun jalur == "/artikel/waja-framework": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Dynamic Route</a>
+      <a href="/api/halo" target="_blank" class="text-neutral-600 hover:text-neutral-900">JSON API</a>
+    </nav>
   </div>
-</nav>
+</header>
 "#;
     write_file(&root.join("komponen/navbar.wj"), navbar)?;
 
     let kaki = r#"  </main>
-  <footer class="border-t border-slate-200 bg-white py-6 text-center text-sm text-slate-500">
-    Dibangun dengan <span class="font-semibold text-orange-600">Waja Framework</span> &bull; Waja Sampai Kaputing
-  </footer>
-</body>
-</html>
-"#;
-    write_file(&root.join("komponen/kaki.wj"), kaki)?;
-
-    let index = r#"<!DOCTYPE html>
-<html lang="id">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ env("APP_NAMA", "Waja") }} - Waja Framework</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-</head>
-<body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
-
-  <!-- Header -->
-  <header class="h-14 shrink-0 bg-white border-b border-neutral-200">
-    <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <img src="/waja-logo.svg" alt="Waja" class="h-7 w-7" />
-        <span class="text-sm font-semibold text-neutral-900">{{ env("APP_NAMA", "Waja") }}</span>
-        <span class="px-2 py-0.5 text-xs font-mono bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-sm">v1.0.0</span>
-      </div>
-      <nav class="flex items-center gap-6 text-sm text-neutral-600">
-        <a href="/tentang" class="hover:text-neutral-900">Tentang</a>
-        <a href="/artikel/waja-framework" class="hover:text-neutral-900">Dynamic Route</a>
-        <a href="/api/halo" target="_blank" class="hover:text-neutral-900">JSON API</a>
-      </nav>
-    </div>
-  </header>
-
-  <!-- Konten Utama (Pas 1 Layar Desktop) -->
-  <main class="flex-1 flex items-center justify-center px-6">
-    <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
-
-      <!-- Kolom Kiri -->
-      <div class="lg:col-span-7 p-9 border-b lg:border-b-0 lg:border-r border-neutral-200 flex flex-col justify-between gap-7">
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Waja Framework</p>
-          <h1 class="mt-2.5 text-3xl font-bold tracking-tight text-neutral-900 leading-snug">
-            Bangun web full-stack dengan bahasa Banjar.
-          </h1>
-          <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
-            Runtime native berbasis Rust tanpa dependensi eksternal. Mendukung template HTML, Tailwind CSS, dynamic routing, dan koneksi MySQL secara bawaan.
-          </p>
-        </div>
-
-        <div class="border-t border-neutral-200 divide-y divide-neutral-200 text-sm">
-          <div class="py-3 flex items-baseline gap-4">
-            <span class="font-mono text-xs text-neutral-400">01</span>
-            <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/index.wj</code></span>
-          </div>
-          <div class="py-3 flex items-baseline gap-4">
-            <span class="font-mono text-xs text-neutral-400">02</span>
-            <span class="text-neutral-700">Buat file baru lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">waja bikin halaman nama</code></span>
-          </div>
-          <div class="py-3 flex items-baseline gap-4">
-            <span class="font-mono text-xs text-neutral-400">03</span>
-            <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_URL</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> untuk MySQL Laragon</span>
-          </div>
-        </div>
-
-        <div class="flex items-center gap-3">
-          <a href="/tentang" class="px-4 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm">
-            Mulai Eksplorasi
-          </a>
-          <a href="/api/halo" target="_blank" class="px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-medium border border-neutral-300 rounded-sm">
-            Buka Endpoint API
-          </a>
-        </div>
-      </div>
-
-      <!-- Kolom Kanan -->
-      <div class="lg:col-span-5 p-9 bg-neutral-50 flex flex-col justify-center">
-        <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Struktur Proyek</p>
-        <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">halaman/</span>
-            <span class="text-neutral-500">Rute dan tampilan</span>
-          </div>
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">komponen/</span>
-            <span class="text-neutral-500">Bagian UI bersama</span>
-          </div>
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">model/</span>
-            <span class="text-neutral-500">Logika dan query DB</span>
-          </div>
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">api/</span>
-            <span class="text-neutral-500">Endpoint REST JSON</span>
-          </div>
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">publik/</span>
-            <span class="text-neutral-500">Aset CSS dan gambar</span>
-          </div>
-          <div class="px-3.5 py-3 flex items-center justify-between">
-            <span class="font-mono font-semibold text-neutral-900">.env</span>
-            <span class="text-neutral-500">Konfigurasi dan MySQL</span>
-          </div>
-        </div>
-      </div>
-
-    </div>
-  </main>
-
-  <!-- Footer -->
   <footer class="h-12 shrink-0 bg-white border-t border-neutral-200">
     <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between text-xs text-neutral-500">
       <span>Waja v1.0.0 - Rust Native Engine</span>
       <span>Waja Sampai Kaputing</span>
     </div>
   </footer>
-
 </body>
 </html>
+"#;
+    write_file(&root.join("komponen/kaki.wj"), kaki)?;
+
+    let index = r#"{% judul = "Beranda" %}
+{% ambil "komponen/kepala.wj" %}
+
+<div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
+
+  <!-- Kolom Kiri -->
+  <div class="lg:col-span-7 p-9 border-b lg:border-b-0 lg:border-r border-neutral-200 flex flex-col justify-between gap-7">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Waja Framework</p>
+      <h1 class="mt-2.5 text-3xl font-bold tracking-tight text-neutral-900 leading-snug">
+        Bangun web full-stack dengan bahasa Banjar.
+      </h1>
+      <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
+        Runtime native berbasis Rust tanpa dependensi eksternal. Mendukung template HTML, Tailwind CSS, dynamic routing, dan koneksi MySQL secara bawaan.
+      </p>
+    </div>
+
+    <div class="border-t border-neutral-200 divide-y divide-neutral-200 text-sm">
+      <div class="py-3 flex items-baseline gap-4">
+        <span class="font-mono text-xs text-neutral-400">01</span>
+        <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/index.wj</code></span>
+      </div>
+      <div class="py-3 flex items-baseline gap-4">
+        <span class="font-mono text-xs text-neutral-400">02</span>
+        <span class="text-neutral-700">Buat file baru lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">waja bikin halaman nama</code></span>
+      </div>
+      <div class="py-3 flex items-baseline gap-4">
+        <span class="font-mono text-xs text-neutral-400">03</span>
+        <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_URL</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> untuk MySQL Laragon</span>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <a href="/tentang" class="px-4 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm">
+        Mulai Eksplorasi
+      </a>
+      <a href="/api/halo" target="_blank" class="px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-medium border border-neutral-300 rounded-sm">
+        Buka Endpoint API
+      </a>
+    </div>
+  </div>
+
+  <!-- Kolom Kanan -->
+  <div class="lg:col-span-5 p-9 bg-neutral-50 flex flex-col justify-center">
+    <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Struktur Proyek</p>
+    <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">halaman/</span>
+        <span class="text-neutral-500">Rute dan tampilan</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">komponen/</span>
+        <span class="text-neutral-500">Bagian UI bersama</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">model/</span>
+        <span class="text-neutral-500">Logika dan query DB</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">api/</span>
+        <span class="text-neutral-500">Endpoint REST JSON</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">publik/</span>
+        <span class="text-neutral-500">Aset CSS dan gambar</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">.env</span>
+        <span class="text-neutral-500">Konfigurasi dan MySQL</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+{% ambil "komponen/kaki.wj" %}
 "#;
     write_file(&root.join("halaman/index.wj"), index)?;
     write_file(&root.join("publik/waja-logo.svg"), EXT_ICON_SVG)?;
@@ -312,17 +276,63 @@ pub fn create_project(name: &str) -> Result<(), String> {
     let tentang = r#"{% judul = "Tentang" %}
 {% ambil "komponen/kepala.wj" %}
 
-<section class="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
-  <h1 class="text-2xl font-bold text-slate-900">Tentang {{ env("APP_NAMA", "Waja App") }}</h1>
-  <p class="mt-3 text-slate-600 leading-relaxed">
-    Aplikasi ini dibangun menggunakan <strong>Waja</strong>, bahasa pemrograman full-stack
-    berbahasa Banjar yang super ringan berbasis Rust.
-  </p>
-  <p class="mt-4 text-sm text-slate-500">
-    Tips: Buat halaman baru dengan cepat lewat terminal:<br>
-    <code class="px-2 py-1 bg-slate-100 rounded text-slate-800">waja bikin halaman produk</code>
-  </p>
-</section>
+<div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
+
+  <!-- Kolom Kiri: Profil Pencipta & Waja -->
+  <div class="lg:col-span-7 p-9 border-b lg:border-b-0 lg:border-r border-neutral-200 flex flex-col justify-between gap-6">
+    <div>
+      <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Tentang Pencipta</p>
+      <h1 class="mt-2.5 text-3xl font-bold tracking-tight text-neutral-900">Joko Bimantaro</h1>
+      <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
+        <strong>Jokobim</strong> merujuk pada identitas digital dari <strong>Joko Bimantaro</strong>, seorang pengembang perangkat lunak (Full-Stack Web &amp; Game Developer) sekaligus mahasiswa program studi D3 Teknologi Informasi di Politeknik Negeri Tanah Laut (Politala), Kalimantan Selatan.
+      </p>
+      <p class="mt-3 text-sm text-neutral-600 leading-relaxed">
+        <strong>Waja</strong> diciptakan sebagai bahasa pemrograman dan framework web full-stack berbahasa Banjar yang ringan, cepat, dan dibangun murni menggunakan Rust tanpa dependensi eksternal.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <a href="/" class="px-4 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm">
+        Kembali ke Beranda
+      </a>
+      <a href="https://github.com/jokobim12/Waja" target="_blank" class="px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-medium border border-neutral-300 rounded-sm">
+        Repositori GitHub
+      </a>
+    </div>
+  </div>
+
+  <!-- Kolom Kanan: Ringkasan Identitas -->
+  <div class="lg:col-span-5 p-9 bg-neutral-50 flex flex-col justify-center">
+    <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Informasi</p>
+    <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Nama</span>
+        <span class="font-medium text-neutral-900 text-right">Joko Bimantaro</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Identitas</span>
+        <span class="font-mono font-semibold text-neutral-900 text-right">Jokobim</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Bidang</span>
+        <span class="font-medium text-neutral-900 text-right">Full-Stack Web &amp; Game Dev</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Program Studi</span>
+        <span class="font-medium text-neutral-900 text-right">D3 Teknologi Informasi</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Kampus</span>
+        <span class="font-medium text-neutral-900 text-right">Politeknik Negeri Tanah Laut</span>
+      </div>
+      <div class="px-3.5 py-3 flex items-center justify-between gap-4">
+        <span class="text-neutral-500">Asal</span>
+        <span class="font-medium text-neutral-900 text-right">Kalimantan Selatan</span>
+      </div>
+    </div>
+  </div>
+
+</div>
 
 {% ambil "komponen/kaki.wj" %}
 "#;
@@ -333,6 +343,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
   kirim_json({
     "status": "ok",
     "aplikasi": env("APP_NAMA", "Waja App"),
+    "pencipta": "Joko Bimantaro (Jokobim)",
     "pesan": "Halo dari Waja REST API!"
   })
 %}
@@ -349,19 +360,23 @@ pub fn create_project(name: &str) -> Result<(), String> {
 %}
 {% ambil "komponen/kepala.wj" %}
 
-<section class="bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
-  <span class="inline-block px-3 py-1 rounded-full bg-sky-50 text-sky-600 text-xs font-bold mb-3">
-    Dynamic Route &bull; halaman/artikel/[slug].wj
-  </span>
-  <h1 class="text-2xl font-bold text-slate-900">Slug URL: <span class="text-orange-600">{{ slug }}</span></h1>
-  <p class="mt-2 text-slate-600">
-    Nilai <code>{{ slug }}</code> diambil otomatis dari URL menggunakan <code>req_param("slug")</code>.
-  </p>
-  <div class="mt-5 flex gap-3 text-sm">
-    <a href="/artikel/bingka-kentang" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 text-slate-800">Coba /artikel/bingka-kentang</a>
-    <a href="/artikel/waja-framework" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-orange-100 text-slate-800">Coba /artikel/waja-framework</a>
+<div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9 space-y-6">
+  <div>
+    <p class="text-xs font-semibold uppercase tracking-widest text-[#DD6B3B]">Dynamic Route</p>
+    <h1 class="mt-2 text-2xl font-bold text-neutral-900">
+      Parameter URL: <span class="font-mono text-[#DD6B3B]">{{ slug }}</span>
+    </h1>
+    <p class="mt-2 text-sm text-neutral-600">
+      Halaman ini dirender dari <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/artikel/[slug].wj</code> menggunakan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">req_param("slug")</code>.
+    </p>
   </div>
-</section>
+
+  <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-neutral-200 text-sm">
+    <a href="/artikel/bingka-kentang" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/artikel/bingka-kentang</a>
+    <a href="/artikel/waja-framework" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/artikel/waja-framework</a>
+    <a href="/" class="px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 rounded-sm text-xs font-medium">Kembali ke Beranda</a>
+  </div>
+</div>
 
 {% ambil "komponen/kaki.wj" %}
 "#;
@@ -411,10 +426,10 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             let content = format!(
                 "{{% judul = \"{}\" %}}\n\
                  {{% ambil \"komponen/kepala.wj\" %}}\n\n\
-                 <section class=\"bg-white border border-slate-200 rounded-2xl p-8 shadow-sm\">\n  \
-                   <h1 class=\"text-2xl font-bold text-slate-900\">{}</h1>\n  \
-                   <p class=\"mt-2 text-slate-600\">Halaman baru siap diedit di <code>{}</code>.</p>\n\
-                 </section>\n\n\
+                 <div class=\"max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9\">\n  \
+                   <h1 class=\"text-2xl font-bold text-neutral-900\">{}</h1>\n  \
+                   <p class=\"mt-2 text-sm text-neutral-600\">Halaman baru siap diedit di <code class=\"px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs\">{}</code>.</p>\n\
+                 </div>\n\n\
                  {{% ambil \"komponen/kaki.wj\" %}}\n",
                 title,
                 title,

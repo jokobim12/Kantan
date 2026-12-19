@@ -1,6 +1,6 @@
 <p align="center">
   <img src="assets/kantan-badge.png" alt="Logo Kantan" width="160" />
-  <img src="assets/kantan-tn.png" alt="Logo Kantan Viu" width="120" />
+  <img src="assets/waja-mascot.png" alt="Logo Kantan Viu" width="120" />
 </p>
 
 # Kantan

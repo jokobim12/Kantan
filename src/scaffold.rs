@@ -167,7 +167,6 @@ pub fn create_project(name: &str) -> Result<(), String> {
   <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between">
     <a href="/" class="flex items-center gap-3">
       <img src="/waja-logo.svg" alt="Waja" class="h-7 w-7" />
-      <span class="text-sm font-semibold text-neutral-900">{{ env("APP_NAMA", "Waja") }}</span>
       <span class="px-2 py-0.5 text-xs font-mono bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-sm">v1.0.0</span>
     </a>
     <nav class="flex items-center gap-6 text-sm">
@@ -221,7 +220,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
       </div>
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">03</span>
-        <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_URL</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> untuk MySQL Laragon</span>
+        <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_URL</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> untuk koneksi database MySQL</span>
       </div>
     </div>
 

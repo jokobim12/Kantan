@@ -16,7 +16,7 @@ impl DbConn {
         let addr = format!("{}:{}", cfg.host, cfg.port);
         let mut stream = TcpStream::connect(&addr).map_err(|e| {
             format!(
-                "Gagal menyambung ke MySQL di {} (pastikan MySQL di Laragon sudah menyala): {}",
+                "Gagal menyambung ke MySQL di {} (pastikan server MySQL sudah menyala): {}",
                 addr, e
             )
         })?;

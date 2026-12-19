@@ -1,4 +1,4 @@
-﻿<p align="center">
+<p align="center">
   <img src="assets/waja-mascot.png" alt="Maskot Bekantan Waja" width="140" />
 </p>
 
@@ -51,7 +51,7 @@ waja bikin api produk
 | `tatap` | konstanta (`const`) |
 | `padah(...)` | `print(...)` |
 | `req_get`, `req_post`, `req_param` | Baca parameter URL (`GET`), form (`POST`), & dynamic route (`[id].wj`) |
-| `db_sambung(url)` | Sambungkan ke database MySQL (Laragon/XAMPP) |
+| `db_sambung(url)` | Sambungkan ke database MySQL |
 | `db_cari(sql, [param])` | Query `SELECT` (mengembalikan daftar objek/map) |
 | `db_gawi(sql, [param])` | Eksekusi `INSERT`, `UPDATE`, `DELETE`, `CREATE TABLE` |
 | `ambil "file.wj"` | Include komponen HTML atau impor fungsi Waja |

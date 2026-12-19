@@ -42,5 +42,6 @@ try {
 $Ver = (& $ExePath --versi).Trim()
 Write-Host ""
 Write-Host "  Tuntung! $Ver sudah siap dipakai." -ForegroundColor Green
+Write-Host "  Dokumentasi : https://github.com/jokobim12/Waja#readme" -ForegroundColor Cyan
 Write-Host "  Waja Sampai Kaputing." -ForegroundColor DarkGray
 Write-Host ""

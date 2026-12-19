@@ -4,14 +4,29 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 use std::thread;
+use std::time::Duration;
 
 use crate::diag;
-use crate::eval::{Interpreter, RouteEntry};
+use crate::eval::{self, Interpreter, RouteEntry};
 use crate::lexer::Lexer;
 use crate::parser::Parser;
 use crate::scaffold;
 use crate::template;
+
+const MAX_CONCURRENT_CONNS: usize = 128;
+const MAX_HEADER_BYTES: usize = 16 * 1024;
+const MAX_HEADERS: usize = 100;
+const IO_TIMEOUT_SECS: u64 = 10;
+
+struct ConnGuard(Arc<AtomicUsize>);
+impl Drop for ConnGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
 
 pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), String> {
     let root = PathBuf::from(root_dir);
@@ -22,7 +37,14 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
         ));
     }
 
-    let env_vars = scaffold::load_dotenv(&root);
+    let mut env_vars = scaffold::load_dotenv(&root);
+    // Pastikan APP_KEY selalu tersedia untuk penandatanganan cookie (HMAC-SHA256)
+    if env_vars
+        .get("APP_KEY")
+        .map_or(true, |k| k.trim().is_empty())
+    {
+        env_vars.insert("APP_KEY".to_string(), eval::random_hex(32));
+    }
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
         .unwrap_or(1010);
@@ -52,12 +74,28 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     println!("  Tekan Ctrl+C untuk berhenti");
     println!("==========================================");
 
+    let active_conns = Arc::new(AtomicUsize::new(0));
+
     for stream in listener.incoming() {
         match stream {
-            Ok(stream) => {
+            Ok(mut stream) => {
+                let prev = active_conns.fetch_add(1, Ordering::Relaxed);
+                if prev >= MAX_CONCURRENT_CONNS {
+                    active_conns.fetch_sub(1, Ordering::Relaxed);
+                    let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+                    send_response(
+                        &mut stream,
+                        "503 Service Unavailable",
+                        "text/plain; charset=utf-8",
+                        b"Server sedang sibuk. Silakan coba beberapa saat lagi.",
+                    );
+                    continue;
+                }
+                let guard_counter = Arc::clone(&active_conns);
                 let root_clone = root.clone();
                 let env_clone = env_vars.clone();
                 thread::spawn(move || {
+                    let _guard = ConnGuard(guard_counter);
                     handle_connection(stream, &root_clone, is_framework, env_clone);
                 });
             }
@@ -74,16 +112,37 @@ fn handle_connection(
     is_framework: bool,
     env_vars: HashMap<String, String>,
 ) {
+    let _ = stream.set_read_timeout(Some(Duration::from_secs(IO_TIMEOUT_SECS)));
+    let _ = stream.set_write_timeout(Some(Duration::from_secs(IO_TIMEOUT_SECS)));
+
+    let debug_mode = !matches!(
+        env_vars.get("APP_DEBUG").map(|s| s.trim().to_ascii_lowercase()).as_deref(),
+        Some("false") | Some("0")
+    );
+
     let mut reader = BufReader::new(match stream.try_clone() {
         Ok(s) => s,
         Err(_) => return,
     });
 
-    // Baca request line: "GET /?ngaran=Budi HTTP/1.1"
-    let mut request_line = String::new();
-    if reader.read_line(&mut request_line).unwrap_or(0) == 0 {
-        return;
-    }
+    // Baca request line dengan batas ukuran agar aman dari serangan memori (header raksasa)
+    let mut total_header_bytes: usize = 0;
+    let request_line = match read_bounded_line(&mut reader, MAX_HEADER_BYTES) {
+        Ok(Some(line)) => {
+            total_header_bytes += line.len();
+            line
+        }
+        Ok(None) => return,
+        Err(()) => {
+            send_response(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "text/plain; charset=utf-8",
+                b"Header permintaan terlalu besar.",
+            );
+            return;
+        }
+    };
 
     let parts: Vec<&str> = request_line.split_whitespace().collect();
     if parts.len() < 2 {
@@ -92,14 +151,37 @@ fn handle_connection(
     let method = parts[0].to_string();
     let raw_target = parts[1];
 
-    // Baca header untuk mencari Content-Length & Cookie
+    // Baca header untuk mencari Content-Length & Cookie (dengan batas jumlah & ukuran)
     let mut content_length: usize = 0;
     let mut cookies = HashMap::new();
+    let mut header_count: usize = 0;
     loop {
-        let mut line = String::new();
-        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-            break;
+        let remaining = MAX_HEADER_BYTES.saturating_sub(total_header_bytes);
+        if remaining == 0 || header_count >= MAX_HEADERS {
+            send_response(
+                &mut stream,
+                "431 Request Header Fields Too Large",
+                "text/plain; charset=utf-8",
+                b"Header permintaan terlalu besar.",
+            );
+            return;
         }
+        let line = match read_bounded_line(&mut reader, remaining) {
+            Ok(Some(l)) => l,
+            Ok(None) => break,
+            Err(()) => {
+                send_response(
+                    &mut stream,
+                    "431 Request Header Fields Too Large",
+                    "text/plain; charset=utf-8",
+                    b"Header permintaan terlalu besar.",
+                );
+                return;
+            }
+        };
+        total_header_bytes += line.len();
+        header_count += 1;
+
         let trimmed = line.trim();
         if trimmed.is_empty() {
             break;
@@ -161,7 +243,7 @@ fn handle_connection(
             }
             Err(err) => {
                 eprintln!("Error di routes/web.tn:\n{}", err);
-                let html = error_page("Error di routes/web.tn", &err);
+                let html = safe_error_page(debug_mode, "Error di routes/web.tn", &err);
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -190,7 +272,7 @@ fn handle_connection(
         let source = match fs::read_to_string(&target_file) {
             Ok(s) => s,
             Err(e) => {
-                let html = error_page("500 - Gagal Membaca File", &e.to_string());
+                let html = safe_error_page(debug_mode, "500 - Gagal Membaca File", &e.to_string());
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -229,7 +311,7 @@ fn handle_connection(
                     };
                     if let Err(err) = mw_res {
                         eprintln!("Error middleware di {}:\n{}", mw_label, err);
-                        let html = error_page("Error di Middleware Kantan", &err);
+                        let html = safe_error_page(debug_mode, "Error di Middleware Kantan", &err);
                         send_response(
                             &mut stream,
                             "500 Internal Server Error",
@@ -252,7 +334,8 @@ fn handle_connection(
                     }
                 }
                 Err(e) => {
-                    let html = error_page(
+                    let html = safe_error_page(
+                        debug_mode,
                         "500 - Middleware Tidak Ditemukan",
                         &format!("Gagal membaca middleware '{}': {}", mw_path.display(), e),
                     );
@@ -287,7 +370,7 @@ fn handle_connection(
             }
             Err(err) => {
                 eprintln!("Error di {}:\n{}", file_label, err);
-                let html = error_page("Error di Kode Kantan", &err);
+                let html = safe_error_page(debug_mode, "Error di Kode Kantan", &err);
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -304,7 +387,7 @@ fn handle_connection(
                 send_response(&mut stream, "200 OK", mime, &bytes);
             }
             Err(e) => {
-                let html = error_page("500 - Gagal Mambaca File", &e.to_string());
+                let html = safe_error_page(debug_mode, "500 - Gagal Membaca File", &e.to_string());
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -614,6 +697,30 @@ fn resolve_dynamic(
     None
 }
 
+fn read_bounded_line<R: BufRead>(reader: &mut R, max_len: usize) -> Result<Option<String>, ()> {
+    let mut buf = Vec::new();
+    let mut limited = reader.take((max_len + 1) as u64);
+    let n = limited.read_until(b'\n', &mut buf).unwrap_or(0);
+    if n == 0 {
+        return Ok(None);
+    }
+    if buf.len() > max_len {
+        return Err(());
+    }
+    Ok(Some(String::from_utf8_lossy(&buf).into_owned()))
+}
+
+fn safe_error_page(debug_mode: bool, title: &str, msg: &str) -> String {
+    if debug_mode {
+        error_page(title, msg)
+    } else {
+        error_page(
+            "500 - Kesalahan Server",
+            "Terjadi kesalahan internal pada server. Silakan coba lagi nanti.",
+        )
+    }
+}
+
 fn send_response(stream: &mut TcpStream, status: &str, content_type: &str, body: &[u8]) {
     send_response_with_headers(stream, status, content_type, &[], body);
 }
@@ -625,14 +732,34 @@ fn send_response_with_headers(
     extra_headers: &[(String, String)],
     body: &[u8],
 ) {
+    let safe_status: String = status.chars().filter(|&c| c != '\r' && c != '\n').collect();
+    let safe_ct: String = content_type
+        .chars()
+        .filter(|&c| c != '\r' && c != '\n')
+        .collect();
     let mut header = format!(
-        "HTTP/1.1 {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n",
-        status,
-        content_type,
+        "HTTP/1.1 {}\r\n\
+         Content-Type: {}\r\n\
+         Content-Length: {}\r\n\
+         X-Content-Type-Options: nosniff\r\n\
+         X-Frame-Options: SAMEORIGIN\r\n\
+         Referrer-Policy: strict-origin-when-cross-origin\r\n",
+        safe_status,
+        safe_ct,
         body.len()
     );
     for (k, v) in extra_headers {
-        header.push_str(&format!("{}: {}\r\n", k, v));
+        let sk: String = k
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+            .collect();
+        let sv: String = v
+            .chars()
+            .filter(|&c| c != '\r' && c != '\n' && c != '\0')
+            .collect();
+        if !sk.is_empty() {
+            header.push_str(&format!("{}: {}\r\n", sk, sv));
+        }
     }
     header.push_str("Connection: close\r\n\r\n");
 

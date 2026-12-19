@@ -60,6 +60,10 @@ mun (panjang(user_email) == 0) {
     let register_action = format!(
         r#"// app/actions/register.tn - Proses pendaftaran akun baru
 
+mun (kada csrf_cek()) {{
+    alihkan("/register?err=Sesi formulir tidak valid, silakan muat ulang halaman")
+}}
+
 db_sambung()
 
 name = req_post("name", "")
@@ -89,6 +93,10 @@ alihkan("{}")
     let login_action = format!(
         r#"// app/actions/login.tn - Proses verifikasi login
 
+mun (kada csrf_cek()) {{
+    alihkan("/login?err=Sesi formulir tidak valid, silakan muat ulang halaman")
+}}
+
 db_sambung()
 
 email = req_post("email", "")
@@ -113,6 +121,10 @@ alihkan("{}")
     write_file("app/actions/login.tn", &login_action)?;
 
     let logout_action = r#"// app/actions/logout.tn - Hapus sesi login
+
+mun (kada csrf_cek()) {
+    alihkan("/login")
+}
 
 kuki_hapus("kantan_user_name")
 kuki_hapus("kantan_user_email")
@@ -139,6 +151,7 @@ alihkan("/login")
   @tuntung
 
   <form method="POST" action="/login" class="space-y-4">
+    {!! csrf_field() !!}
     <div>
       <label class="block text-xs font-medium text-neutral-700 mb-1">Email</label>
       <input type="email" name="email" required placeholder="nama@email.com" class="w-full px-3 py-2 text-sm border border-neutral-300 rounded-sm focus:border-[#DD6B3B] focus:outline-none" />
@@ -180,6 +193,7 @@ alihkan("/login")
   @tuntung
 
   <form method="POST" action="/register" class="space-y-4">
+    {!! csrf_field() !!}
     <div>
       <label class="block text-xs font-medium text-neutral-700 mb-1">Nama Lengkap</label>
       <input type="text" name="name" required placeholder="Joko Bimantaro" class="w-full px-3 py-2 text-sm border border-neutral-300 rounded-sm focus:border-[#DD6B3B] focus:outline-none" />
@@ -264,6 +278,7 @@ fn install_admin() -> Result<(), String> {
         <span>Beranda Web</span>
       </a>
       <form method="POST" action="/logout">
+        {!! csrf_field() !!}
         <button type="submit" class="w-full flex items-center gap-3 px-3 py-2 text-sm rounded-sm text-neutral-600 hover:bg-red-50 hover:text-red-700 cursor-pointer text-left">
           <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           <span>Keluar</span>
@@ -568,6 +583,9 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
     let store_path = format!("app/actions/{}_store.tn", clean);
     let store_code = format!(
         "// {}\n\n\
+         mun (kada csrf_cek()) {{\n  \
+           alihkan(\"/{}\")\n\
+         }}\n\n\
          db_sambung()\n\
          name = req_post(\"name\", \"\")\n\
          description = req_post(\"description\", \"\")\n\n\
@@ -575,7 +593,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
            db_gawi(\"INSERT INTO {} (name, description) VALUES (?, ?)\", [name, description])\n\
          }}\n\n\
          alihkan(\"/{}\")\n",
-        store_path, clean, clean
+        store_path, clean, clean, clean
     );
     write_file(&store_path, &store_code)?;
 
@@ -583,6 +601,9 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
     let update_path = format!("app/actions/{}_update.tn", clean);
     let update_code = format!(
         "// {}\n\n\
+         mun (kada csrf_cek()) {{\n  \
+           alihkan(\"/{}\")\n\
+         }}\n\n\
          db_sambung()\n\
          id = angka(req_param(\"id\", \"0\"))\n\
          name = req_post(\"name\", \"\")\n\
@@ -591,7 +612,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
            db_gawi(\"UPDATE {} SET name = ?, description = ? WHERE id = ?\", [name, description, id])\n\
          }}\n\n\
          alihkan(\"/{}\")\n",
-        update_path, clean, clean
+        update_path, clean, clean, clean
     );
     write_file(&update_path, &update_code)?;
 
@@ -599,13 +620,16 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
     let delete_path = format!("app/actions/{}_delete.tn", clean);
     let delete_code = format!(
         "// {}\n\n\
+         mun (kada csrf_cek()) {{\n  \
+           alihkan(\"/{}\")\n\
+         }}\n\n\
          db_sambung()\n\
          id = angka(req_param(\"id\", \"0\"))\n\n\
          mun (id > 0) {{\n  \
            db_gawi(\"DELETE FROM {} WHERE id = ?\", [id])\n\
          }}\n\n\
          alihkan(\"/{}\")\n",
-        delete_path, clean, clean
+        delete_path, clean, clean, clean
     );
     write_file(&delete_path, &delete_code)?;
 
@@ -650,6 +674,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
       <!-- Form Tambah -->
       <div class="bg-white border border-neutral-200 rounded-sm p-5">
         <form method="POST" action="/{tbl}/store" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+          {{!! csrf_field() !!}}
           <input type="text" name="name" required placeholder="Nama {tbl}" class="md:col-span-4 px-3 py-2 text-sm border border-neutral-300 rounded-sm focus:border-[#DD6B3B] focus:outline-none" />
           <input type="text" name="description" placeholder="Keterangan (opsional)" class="md:col-span-6 px-3 py-2 text-sm border border-neutral-300 rounded-sm focus:border-[#DD6B3B] focus:outline-none" />
           <button type="submit" class="md:col-span-2 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm cursor-pointer">
@@ -683,6 +708,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
                   <td class="px-5 py-3 text-right space-x-2">
                     <a href="/{tbl}/{{{{ row.id }}}}/edit" class="inline-block px-2.5 py-1 text-xs bg-neutral-100 hover:bg-neutral-200 border border-neutral-200 text-neutral-800 rounded-sm">Edit</a>
                     <form method="POST" action="/{tbl}/{{{{ row.id }}}}/delete" class="inline">
+                      {{!! csrf_field() !!}}
                       <button type="submit" class="px-2.5 py-1 text-xs bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 rounded-sm cursor-pointer">Hapus</button>
                     </form>
                   </td>
@@ -717,6 +743,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
   </div>
 
   <form method="POST" action="/{tbl}/store" class="grid grid-cols-1 md:grid-cols-12 gap-3">
+    {{!! csrf_field() !!}}
     <input type="text" name="name" required placeholder="Nama {tbl}" class="md:col-span-4 px-3 py-2 text-sm border border-neutral-300 rounded-sm" />
     <input type="text" name="description" placeholder="Keterangan" class="md:col-span-6 px-3 py-2 text-sm border border-neutral-300 rounded-sm" />
     <button type="submit" class="md:col-span-2 py-2 bg-[#DD6B3B] text-white text-sm font-medium rounded-sm cursor-pointer">Tambah</button>
@@ -732,6 +759,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
         <div class="flex items-center gap-2">
           <a href="/{tbl}/{{{{ row.id }}}}/edit" class="px-2.5 py-1 text-xs bg-neutral-100 border border-neutral-200 rounded-sm">Edit</a>
           <form method="POST" action="/{tbl}/{{{{ row.id }}}}/delete">
+            {{!! csrf_field() !!}}
             <button type="submit" class="px-2.5 py-1 text-xs bg-red-50 border border-red-200 text-red-700 rounded-sm cursor-pointer">Hapus</button>
           </form>
         </div>
@@ -770,6 +798,7 @@ fn install_crud(raw_name: &str) -> Result<(), String> {
   </div>
 
   <form method="POST" action="/{tbl}/{{{{ row.id }}}}/update" class="space-y-4">
+    {{!! csrf_field() !!}}
     <div>
       <label class="block text-xs font-medium text-neutral-700 mb-1">Nama</label>
       <input type="text" name="name" required value="{{{{ row.name }}}}" class="w-full px-3 py-2 text-sm border border-neutral-300 rounded-sm focus:border-[#DD6B3B] focus:outline-none" />

@@ -174,7 +174,7 @@
         },
         {
           "name": "support.function.builtin.kantan",
-          "match": "\\b(padah|panjang|teks|angka|jenis|req_get|req_post|req_param|req_metode|req_jalur|db_sambung|db_cari|db_gawi|kirim_json|alihkan|kuki_simpan|kuki_baca|kuki_hapus|status_http|header_http|env|arah_get|arah_post|arah_put|arah_delete|arah_semua|skema_bikin|skema_hapus|kolom_id|kolom_teks|kolom_unik|kolom_teks_panjang|kolom_angka|kolom_desimal|kolom_logika|kolom_tanggal|kolom_relasi|kolom_waktu|sandi_acak|sandi_cek)\\b"
+          "match": "\\b(padah|panjang|teks|angka|jenis|req_get|req_post|req_param|req_metode|req_jalur|db_sambung|db_cari|db_gawi|kirim_json|alihkan|kuki_simpan|kuki_baca|kuki_hapus|csrf_token|csrf_field|csrf_cek|status_http|header_http|env|arah_get|arah_post|arah_put|arah_delete|arah_semua|skema_bikin|skema_hapus|kolom_id|kolom_teks|kolom_unik|kolom_teks_panjang|kolom_angka|kolom_desimal|kolom_logika|kolom_tanggal|kolom_relasi|kolom_waktu|sandi_acak|sandi_cek)\\b"
         },
         {
           "name": "entity.name.function.kantan",

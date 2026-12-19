@@ -1,7 +1,10 @@
+use std::collections::hash_map::RandomState;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::fs;
-use std::path::PathBuf;
+use std::hash::{BuildHasher, Hasher};
+use std::path::{Component, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::ast::{BinOp, Expr, Stmt, UnaryOp};
 use crate::db::DbConn;
@@ -777,7 +780,7 @@ impl Interpreter {
                 if arg_vals.is_empty() || arg_vals.len() > 2 {
                     return Err("alihkan(url) atau alihkan(url, status) memerlukan 1 atau 2 argumen.".to_string());
                 }
-                let url = arg_vals[0].to_string();
+                let url = sanitize_header_value(&arg_vals[0].to_string());
                 self.res_status = match arg_vals.get(1) {
                     Some(Value::Int(code)) => *code as u16,
                     _ => 302,
@@ -791,23 +794,25 @@ impl Interpreter {
                 if arg_vals.len() < 2 || arg_vals.len() > 3 {
                     return Err("kuki_simpan(nama, nilai) atau kuki_simpan(nama, nilai, detik) memerlukan 2 atau 3 argumen.".to_string());
                 }
-                let name = arg_vals[0].to_string();
-                let val = arg_vals[1].to_string();
-                let mut cookie = format!("{}={}; Path=/; HttpOnly; SameSite=Lax", name, val);
-                if let Some(Value::Int(secs)) = arg_vals.get(2) {
-                    cookie.push_str(&format!("; Max-Age={}", secs));
+                let name = sanitize_cookie_name(&arg_vals[0].to_string());
+                if name.is_empty() {
+                    return Err("Nama cookie pada kuki_simpan() tidak valid.".to_string());
                 }
-                self.res_headers.push((String::from("Set-Cookie"), cookie));
-                self.req_cookies.insert(name, val);
+                let val = arg_vals[1].to_string();
+                let secs = match arg_vals.get(2) {
+                    Some(Value::Int(s)) => Some(*s),
+                    _ => None,
+                };
+                self.set_signed_cookie(&name, &val, secs);
                 return Ok(Value::Bool(true));
             }
             "kuki_baca" => {
                 if arg_vals.is_empty() || arg_vals.len() > 2 {
                     return Err("kuki_baca(nama) atau kuki_baca(nama, default) memerlukan 1 atau 2 argumen.".to_string());
                 }
-                let name = arg_vals[0].to_string();
-                if let Some(val) = self.req_cookies.get(&name) {
-                    return Ok(Value::Str(val.clone()));
+                let name = sanitize_cookie_name(&arg_vals[0].to_string());
+                if let Some(val) = self.read_signed_cookie(&name) {
+                    return Ok(Value::Str(val));
                 }
                 let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
                 return Ok(default_val);
@@ -816,11 +821,34 @@ impl Interpreter {
                 if arg_vals.len() != 1 {
                     return Err("kuki_hapus(nama) memerlukan 1 argumen.".to_string());
                 }
-                let name = arg_vals[0].to_string();
-                let cookie = format!("{}=; Path=/; Max-Age=0; HttpOnly", name);
+                let name = sanitize_cookie_name(&arg_vals[0].to_string());
+                if name.is_empty() {
+                    return Err("Nama cookie pada kuki_hapus() tidak valid.".to_string());
+                }
+                let secure_flag = if self.is_cookie_secure() { "; Secure" } else { "" };
+                let cookie = format!("{}=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax{}", name, secure_flag);
                 self.res_headers.push((String::from("Set-Cookie"), cookie));
                 self.req_cookies.remove(&name);
                 return Ok(Value::Bool(true));
+            }
+            "csrf_token" => {
+                let tok = self.ensure_csrf_token();
+                return Ok(Value::Str(tok));
+            }
+            "csrf_field" => {
+                let tok = self.ensure_csrf_token();
+                return Ok(Value::Str(format!(
+                    "<input type=\"hidden\" name=\"_csrf\" value=\"{}\" />",
+                    escape_html(&tok)
+                )));
+            }
+            "csrf_cek" => {
+                let expected = self.read_signed_cookie("kantan_csrf").unwrap_or_default();
+                let submitted = self.req_post.get("_csrf").cloned().unwrap_or_default();
+                let valid = !expected.is_empty()
+                    && !submitted.is_empty()
+                    && constant_time_eq(expected.as_bytes(), submitted.as_bytes());
+                return Ok(Value::Bool(valid));
             }
             "status_http" => {
                 if arg_vals.len() != 1 {
@@ -838,8 +866,12 @@ impl Interpreter {
                 if arg_vals.len() != 2 {
                     return Err("header_http(nama, nilai) memerlukan 2 argumen.".to_string());
                 }
-                self.res_headers
-                    .push((arg_vals[0].to_string(), arg_vals[1].to_string()));
+                let hname = sanitize_header_name(&arg_vals[0].to_string());
+                if hname.is_empty() {
+                    return Err("Nama header pada header_http() tidak valid.".to_string());
+                }
+                let hval = sanitize_header_value(&arg_vals[1].to_string());
+                self.res_headers.push((hname, hval));
                 return Ok(Value::Null);
             }
             "env" => {
@@ -943,12 +975,12 @@ impl Interpreter {
                 let affected = db.execute(&sql, &params)?;
                 return Ok(Value::Int(affected));
             }
-            // === Schema Builder Migrasi ala Laravel ===
+            // === Schema Builder Migrasi ===
             "skema_bikin" => {
                 if arg_vals.len() != 2 {
                     return Err("skema_bikin(nama_tabel, [kolom...]) memerlukan 2 argumen.".to_string());
                 }
-                let table = arg_vals[0].to_string();
+                let table = validate_sql_ident(&arg_vals[0].to_string(), "nama tabel")?;
                 let cols = match &arg_vals[1] {
                     Value::List(items) => items
                         .iter()
@@ -980,7 +1012,7 @@ impl Interpreter {
                 if arg_vals.len() != 1 {
                     return Err("skema_hapus(nama_tabel) memerlukan 1 argumen.".to_string());
                 }
-                let table = arg_vals[0].to_string();
+                let table = validate_sql_ident(&arg_vals[0].to_string(), "nama tabel")?;
                 let sql = format!("DROP TABLE IF EXISTS `{}`", table);
                 let db = self.db.as_mut().ok_or_else(|| {
                     "Belum tersambung ke database. Panggil db_sambung() terlebih dahulu.".to_string()
@@ -989,19 +1021,20 @@ impl Interpreter {
                 return Ok(Value::Bool(true));
             }
             "kolom_id" => {
-                let name = arg_vals
+                let raw = arg_vals
                     .first()
                     .map(|v| v.to_string())
                     .unwrap_or_else(|| "id".to_string());
+                let name = validate_sql_ident(&raw, "nama kolom")?;
                 return Ok(Value::Str(format!("`{}` INT AUTO_INCREMENT PRIMARY KEY", name)));
             }
             "kolom_teks" => {
                 if arg_vals.is_empty() || arg_vals.len() > 2 {
                     return Err("kolom_teks(nama) atau kolom_teks(nama, panjang) memerlukan 1 atau 2 argumen.".to_string());
                 }
-                let name = arg_vals[0].to_string();
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
                 let len = match arg_vals.get(1) {
-                    Some(Value::Int(n)) => *n,
+                    Some(Value::Int(n)) if *n > 0 => *n,
                     _ => 255,
                 };
                 return Ok(Value::Str(format!("`{}` VARCHAR({}) NOT NULL", name, len)));
@@ -1010,9 +1043,9 @@ impl Interpreter {
                 if arg_vals.is_empty() || arg_vals.len() > 2 {
                     return Err("kolom_unik(nama) atau kolom_unik(nama, panjang) memerlukan 1 atau 2 argumen.".to_string());
                 }
-                let name = arg_vals[0].to_string();
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
                 let len = match arg_vals.get(1) {
-                    Some(Value::Int(n)) => *n,
+                    Some(Value::Int(n)) if *n > 0 => *n,
                     _ => 255,
                 };
                 return Ok(Value::Str(format!("`{}` VARCHAR({}) UNIQUE NOT NULL", name, len)));
@@ -1021,38 +1054,43 @@ impl Interpreter {
                 if arg_vals.len() != 1 {
                     return Err("kolom_teks_panjang(nama) memerlukan 1 argumen.".to_string());
                 }
-                return Ok(Value::Str(format!("`{}` TEXT", arg_vals[0])));
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                return Ok(Value::Str(format!("`{}` TEXT", name)));
             }
             "kolom_angka" => {
                 if arg_vals.len() != 1 {
                     return Err("kolom_angka(nama) memerlukan 1 argumen.".to_string());
                 }
-                return Ok(Value::Str(format!("`{}` INT NOT NULL DEFAULT 0", arg_vals[0])));
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                return Ok(Value::Str(format!("`{}` INT NOT NULL DEFAULT 0", name)));
             }
             "kolom_desimal" => {
                 if arg_vals.len() != 1 {
                     return Err("kolom_desimal(nama) memerlukan 1 argumen.".to_string());
                 }
-                return Ok(Value::Str(format!("`{}` DOUBLE NOT NULL DEFAULT 0", arg_vals[0])));
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                return Ok(Value::Str(format!("`{}` DOUBLE NOT NULL DEFAULT 0", name)));
             }
             "kolom_logika" => {
                 if arg_vals.len() != 1 {
                     return Err("kolom_logika(nama) memerlukan 1 argumen.".to_string());
                 }
-                return Ok(Value::Str(format!("`{}` TINYINT(1) NOT NULL DEFAULT 0", arg_vals[0])));
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                return Ok(Value::Str(format!("`{}` TINYINT(1) NOT NULL DEFAULT 0", name)));
             }
             "kolom_tanggal" => {
                 if arg_vals.len() != 1 {
                     return Err("kolom_tanggal(nama) memerlukan 1 argumen.".to_string());
                 }
-                return Ok(Value::Str(format!("`{}` DATE", arg_vals[0])));
+                let name = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                return Ok(Value::Str(format!("`{}` DATE", name)));
             }
             "kolom_relasi" => {
                 if arg_vals.len() != 2 {
                     return Err("kolom_relasi(nama_kolom, tabel_tujuan) memerlukan 2 argumen.".to_string());
                 }
-                let col = arg_vals[0].to_string();
-                let ref_tbl = arg_vals[1].to_string();
+                let col = validate_sql_ident(&arg_vals[0].to_string(), "nama kolom")?;
+                let ref_tbl = validate_sql_ident(&arg_vals[1].to_string(), "tabel tujuan")?;
                 return Ok(Value::Str(format!(
                     "`{}` INT NOT NULL, FOREIGN KEY (`{}`) REFERENCES `{}`(`id`) ON DELETE CASCADE",
                     col, col, ref_tbl
@@ -1143,16 +1181,112 @@ impl Interpreter {
         Ok(ret)
     }
 
+    fn app_key(&self) -> String {
+        if let Some(k) = self.env_vars.get("APP_KEY") {
+            if !k.trim().is_empty() {
+                return k.clone();
+            }
+        }
+        if let Ok(k) = std::env::var("APP_KEY") {
+            if !k.trim().is_empty() {
+                return k;
+            }
+        }
+        "kantan-default-dev-key".to_string()
+    }
+
+    fn is_cookie_secure(&self) -> bool {
+        if let Some(v) = self.env_vars.get("COOKIE_SECURE") {
+            if v.eq_ignore_ascii_case("true") || v == "1" {
+                return true;
+            }
+        }
+        self.env_vars
+            .get("APP_URL")
+            .map_or(false, |u| u.starts_with("https://"))
+    }
+
+    fn sign_cookie_value(&self, name: &str, raw_val: &str) -> String {
+        let encoded = percent_encode_cookie(raw_val);
+        let key = self.app_key();
+        let mac = hmac_sha256(key.as_bytes(), format!("{}={}", name, encoded).as_bytes());
+        format!("{}.{}", encoded, to_hex(&mac))
+    }
+
+    fn set_signed_cookie(&mut self, name: &str, val: &str, secs: Option<i64>) {
+        let signed = self.sign_cookie_value(name, val);
+        let secure_flag = if self.is_cookie_secure() { "; Secure" } else { "" };
+        let mut cookie = format!(
+            "{}={}; Path=/; HttpOnly; SameSite=Lax{}",
+            name, signed, secure_flag
+        );
+        if let Some(s) = secs {
+            cookie.push_str(&format!("; Max-Age={}", s));
+        }
+        self.res_headers.push((String::from("Set-Cookie"), cookie));
+        self.req_cookies.insert(name.to_string(), signed);
+    }
+
+    fn read_signed_cookie(&self, name: &str) -> Option<String> {
+        let raw = self.req_cookies.get(name)?;
+        let (encoded, sig_hex) = raw.rsplit_once('.')?;
+        let key = self.app_key();
+        let expected = to_hex(&hmac_sha256(
+            key.as_bytes(),
+            format!("{}={}", name, encoded).as_bytes(),
+        ));
+        if !constant_time_eq(sig_hex.as_bytes(), expected.as_bytes()) {
+            return None;
+        }
+        Some(percent_decode_cookie(encoded))
+    }
+
+    fn ensure_csrf_token(&mut self) -> String {
+        if let Some(existing) = self.read_signed_cookie("kantan_csrf") {
+            if existing.len() >= 32 {
+                return existing;
+            }
+        }
+        let tok = random_hex(24);
+        self.set_signed_cookie("kantan_csrf", &tok, Some(7200));
+        tok
+    }
+
     fn resolve_include(&self, rel: &str) -> Result<PathBuf, String> {
+        let rel_path = PathBuf::from(rel);
+        // Cegah path traversal keluar dari root proyek web
+        if let Some(root) = &self.web_root {
+            let root_canon = fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+            let candidates = [
+                self.base_dir.join(&rel_path),
+                root.join(rel.trim_start_matches('/')),
+            ];
+            for cand in candidates {
+                if cand.is_file() {
+                    if let Ok(canon) = fs::canonicalize(&cand) {
+                        if canon.starts_with(&root_canon) {
+                            return Ok(canon);
+                        }
+                    }
+                    return Err(format!(
+                        "Akses file '{}' ditolak karena berada di luar folder proyek.",
+                        rel
+                    ));
+                }
+            }
+            return Err(format!("File '{}' tidak ditemukan untuk perintah 'ambil'.", rel));
+        }
+
+        // Mode script CLI biasa (tetap cegah komponen invalid)
+        if rel_path
+            .components()
+            .any(|c| matches!(c, Component::Prefix(_)))
+        {
+            return Err(format!("Jalur file '{}' tidak valid untuk perintah 'ambil'.", rel));
+        }
         let local = self.base_dir.join(rel);
         if local.is_file() {
             return Ok(local);
-        }
-        if let Some(root) = &self.web_root {
-            let from_root = root.join(rel.trim_start_matches('/'));
-            if from_root.is_file() {
-                return Ok(from_root);
-            }
         }
         Err(format!("File '{}' tidak ditemukan untuk perintah 'ambil'.", rel))
     }
@@ -1254,26 +1388,176 @@ fn escape_json_str(input: &str) -> String {
     out
 }
 
+fn validate_sql_ident(name: &str, label: &str) -> Result<String, String> {
+    if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        return Err(format!(
+            "{} '{}' tidak valid. Hanya boleh memakai huruf, angka, dan garis bawah '_'.",
+            label, name
+        ));
+    }
+    Ok(name.to_string())
+}
+
+fn sanitize_header_name(input: &str) -> String {
+    input
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect()
+}
+
+fn sanitize_header_value(input: &str) -> String {
+    input
+        .chars()
+        .filter(|&c| c != '\r' && c != '\n' && c != '\0')
+        .collect()
+}
+
+fn sanitize_cookie_name(input: &str) -> String {
+    input
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+        .collect()
+}
+
+fn percent_encode_cookie(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    for &b in input.as_bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'~') {
+            out.push(b as char);
+        } else {
+            out.push_str(&format!("%{:02X}", b));
+        }
+    }
+    out
+}
+
+fn percent_decode_cookie(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(hex) = std::str::from_utf8(&bytes[i + 1..i + 3]) {
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    out.push(v);
+                    i += 3;
+                    continue;
+                }
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff: u8 = 0;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+static RAND_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+/// Menghasilkan string hex acak menggunakan entropi OS dari Rust stdlib (`RandomState`) + SHA-256.
+pub fn random_hex(num_bytes: usize) -> String {
+    let mut out = Vec::with_capacity(num_bytes);
+    while out.len() < num_bytes {
+        let mut seed = Vec::with_capacity(48);
+        for _ in 0..3 {
+            let mut h = RandomState::new().build_hasher();
+            h.write_u64(RAND_COUNTER.fetch_add(1, Ordering::Relaxed));
+            seed.extend_from_slice(&h.finish().to_le_bytes());
+        }
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        seed.extend_from_slice(&nanos.to_le_bytes());
+        seed.extend_from_slice(&std::process::id().to_le_bytes());
+        let block = sha256(&seed);
+        let need = (num_bytes - out.len()).min(block.len());
+        out.extend_from_slice(&block[..need]);
+    }
+    to_hex(&out)
+}
+
+fn hmac_sha256(key: &[u8], msg: &[u8]) -> [u8; 32] {
+    let mut key_block = [0u8; 64];
+    if key.len() > 64 {
+        let h = sha256(key);
+        key_block[..32].copy_from_slice(&h);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+
+    let mut ipad = [0x36u8; 64];
+    let mut opad = [0x5cu8; 64];
+    for i in 0..64 {
+        ipad[i] ^= key_block[i];
+        opad[i] ^= key_block[i];
+    }
+
+    let mut inner = Vec::with_capacity(64 + msg.len());
+    inner.extend_from_slice(&ipad);
+    inner.extend_from_slice(msg);
+    let inner_hash = sha256(&inner);
+
+    let mut outer = Vec::with_capacity(64 + 32);
+    outer.extend_from_slice(&opad);
+    outer.extend_from_slice(&inner_hash);
+    sha256(&outer)
+}
+
+fn pbkdf2_hmac_sha256(password: &[u8], salt: &[u8], iterations: u32) -> [u8; 32] {
+    let mut salt_block = Vec::with_capacity(salt.len() + 4);
+    salt_block.extend_from_slice(salt);
+    salt_block.extend_from_slice(&1u32.to_be_bytes());
+
+    let mut u = hmac_sha256(password, &salt_block);
+    let mut out = u;
+    for _ in 1..iterations {
+        u = hmac_sha256(password, &u);
+        for i in 0..32 {
+            out[i] ^= u[i];
+        }
+    }
+    out
+}
+
+const PBKDF2_ITERATIONS: u32 = 60_000;
+
 fn hash_password(password: &str) -> String {
-    let nanos = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
-    let salt_input = format!("kantan-salt:{}:{}", nanos, password.len());
-    let salt_hex = to_hex(&sha256(salt_input.as_bytes()))[..16].to_string();
-    let digest = to_hex(&sha256(format!("{}:{}", salt_hex, password).as_bytes()));
-    format!("kantan${}${}", salt_hex, digest)
+    let salt_hex = random_hex(16);
+    let dk = pbkdf2_hmac_sha256(password.as_bytes(), salt_hex.as_bytes(), PBKDF2_ITERATIONS);
+    format!("kantan2${}${}", salt_hex, to_hex(&dk))
 }
 
 fn verify_password(password: &str, stored: &str) -> bool {
     let parts: Vec<&str> = stored.split('$').collect();
-    if parts.len() != 3 || parts[0] != "kantan" {
+    if parts.len() != 3 {
         return false;
     }
     let salt = parts[1];
     let expected = parts[2];
-    let actual = to_hex(&sha256(format!("{}:{}", salt, password).as_bytes()));
-    actual == expected
+    match parts[0] {
+        "kantan2" => {
+            let dk = pbkdf2_hmac_sha256(password.as_bytes(), salt.as_bytes(), PBKDF2_ITERATIONS);
+            let actual = to_hex(&dk);
+            constant_time_eq(actual.as_bytes(), expected.as_bytes())
+        }
+        // Dukungan kompatibilitas mundur untuk hash lama (kantan$...)
+        "kantan" => {
+            let actual = to_hex(&sha256(format!("{}:{}", salt, password).as_bytes()));
+            constant_time_eq(actual.as_bytes(), expected.as_bytes())
+        }
+        _ => false,
+    }
 }
 
 fn to_hex(bytes: &[u8]) -> String {

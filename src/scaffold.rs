@@ -204,9 +204,12 @@ pub fn create_project(name: &str) -> Result<(), String> {
             .map_err(|e| format!("Gagal membuat folder '{}': {}", d, e))?;
     }
 
+    let app_key = crate::eval::random_hex(32);
     let env_content = format!(
         "# Konfigurasi Aplikasi Kantan\n\
          APP_NAMA=\"{}\"\n\
+         APP_KEY={}\n\
+         APP_DEBUG=true\n\
          PORT=1010\n\n\
          # Konfigurasi Database MySQL\n\
          DB_HOST=127.0.0.1\n\
@@ -215,6 +218,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
          DB_USERNAME=root\n\
          DB_PASSWORD=\n",
         name,
+        app_key,
         name.replace('-', "_")
     );
     write_file(&root.join(".env"), &env_content)?;

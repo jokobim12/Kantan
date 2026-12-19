@@ -5,7 +5,7 @@
 
 # Kantan
 
-**Kantan** adalah bahasa pemrograman dan framework web full-stack super ringan berbahasa Banjar yang dibangun murni menggunakan **Rust** (0 dependensi eksternal). Dilengkapi sintaks modern `{ ... }`, template HTML **Viu (`.viu.tn`)**, **Tailwind CSS offline**, routing eksplisit (`routes/web.tn`), driver & migrasi **MySQL**, serta starter template siap pakai.
+**Kantan** adalah bahasa pemrograman dan framework web full-stack super ringan berbahasa Banjar yang dibangun murni menggunakan **Rust** . Dilengkapi sintaks berbahasa banjar, template HTML **Viu (`.viu.tn`)**, **Tailwind CSS**, routing  (`routes/web.tn`), driver & migrasi **MySQL**, serta starter template siap pakai.
 
 ---
 
@@ -154,8 +154,9 @@ tokoku/
 | `req_get`, `req_post`, `req_param`, `req_metode`, `req_jalur` | Membaca parameter URL, form `POST`, dynamic route, metode, & path |
 | `alihkan("/tujuan")` | Redirect HTTP `302 Found` |
 | `kirim_json(data, status)` | Mengirim respon JSON (`application/json`) untuk REST API |
-| `kuki_simpan`, `kuki_baca`, `kuki_hapus` | Mengelola Cookie / Session browser |
-| `sandi_acak(pass)`, `sandi_cek(pass, hash)` | Hash & verifikasi password aman (SHA-256 + salt) |
+| `kuki_simpan`, `kuki_baca`, `kuki_hapus` | Mengelola Cookie / Session browser (otomatis bertanda tangan **HMAC-SHA256** dengan `APP_KEY`) |
+| `csrf_token()`, `csrf_field()`, `csrf_cek()` | Proteksi **CSRF** otomatis untuk form `POST` |
+| `sandi_acak(pass)`, `sandi_cek(pass, hash)` | Hash & verifikasi password aman (**PBKDF2-HMAC-SHA256** 60.000 iterasi + salt acak) |
 | `db_sambung()`, `db_cari(sql, [param])`, `db_gawi(sql, [param])` | Koneksi & query MySQL (otomatis membaca `.env`, aman dengan `?`) |
 | `skema_bikin`, `skema_hapus`, `kolom_id`, `kolom_teks`, `kolom_unik`, `kolom_teks_panjang`, `kolom_angka`, `kolom_desimal`, `kolom_logika`, `kolom_tanggal`, `kolom_relasi`, `kolom_waktu` | Schema Builder untuk membuat tabel di `database/migrations/` |
 
@@ -165,4 +166,4 @@ tokoku/
 
 Dibuat oleh **Joko Bimantaro (Jokobim)** — Full-Stack Web & Game Developer, mahasiswa D3 Teknologi Informasi Politeknik Negeri Tanah Laut (Politala), Kalimantan Selatan.
 
-*Waja Sampai Kaputing.*
+*Tahap Awal Pengembangan*

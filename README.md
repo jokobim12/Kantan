@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/waja-mascot" alt="Logo Kantan" width="160" />
+  <img src="assets/waja-mascot.png" alt="Logo Kantan" width="160" />
 </p>
 
 # Kantan

@@ -18,6 +18,14 @@ pub struct HttpResponse {
 }
 
 #[derive(Debug, Clone)]
+pub struct RouteEntry {
+    pub method: String,
+    pub pattern: String,
+    pub target: String,
+    pub middleware: Option<String>,
+}
+
+#[derive(Debug, Clone)]
 pub enum Value {
     Int(i64),
     Float(f64),
@@ -127,7 +135,7 @@ pub struct Interpreter {
     scopes: Vec<Scope>,
     frames: Vec<usize>,
     html_out: String,
-    is_template_mode: bool,
+    _is_template_mode: bool,
     base_dir: PathBuf,
     web_root: Option<PathBuf>,
     req_method: String,
@@ -142,6 +150,7 @@ pub struct Interpreter {
     res_headers: Vec<(String, String)>,
     res_body_override: Option<String>,
     halted: bool,
+    routes: Vec<RouteEntry>,
     db: Option<DbConn>,
 }
 
@@ -151,7 +160,7 @@ impl Interpreter {
             scopes: vec![Scope::new()],
             frames: vec![0],
             html_out: String::new(),
-            is_template_mode: false,
+            _is_template_mode: false,
             base_dir: PathBuf::from("."),
             web_root: None,
             req_method: String::from("GET"),
@@ -166,8 +175,17 @@ impl Interpreter {
             res_headers: Vec::new(),
             res_body_override: None,
             halted: false,
+            routes: Vec::new(),
             db: None,
         }
+    }
+
+    pub fn is_halted(&self) -> bool {
+        self.halted
+    }
+
+    pub fn take_routes(&mut self) -> Vec<RouteEntry> {
+        std::mem::take(&mut self.routes)
     }
 
     pub fn set_context(
@@ -178,11 +196,15 @@ impl Interpreter {
     ) {
         self.base_dir = base_dir;
         self.web_root = web_root;
-        self.is_template_mode = is_template_mode;
+        self._is_template_mode = is_template_mode;
     }
 
     pub fn set_env(&mut self, vars: HashMap<String, String>) {
         self.env_vars = vars;
+    }
+
+    pub fn attach_db(&mut self, conn: DbConn) {
+        self.db = Some(conn);
     }
 
     pub fn set_request(
@@ -374,7 +396,7 @@ impl Interpreter {
                     self.base_dir = parent.to_path_buf();
                 }
 
-                let (code, line_map) = if self.is_template_mode {
+                let (code, line_map) = if template::is_vista_file(&file_label) {
                     let compiled = template::compile_template(&content)
                         .map_err(|e| diag::format_error(&file_label, &content, &e, None))?;
                     (compiled.code, Some(compiled.line_map))
@@ -834,14 +856,40 @@ impl Interpreter {
                 let default_val = arg_vals.get(1).cloned().unwrap_or(Value::Str(String::new()));
                 return Ok(default_val);
             }
+            "arah_get" | "arah_post" | "arah_put" | "arah_delete" | "arah_semua" => {
+                if arg_vals.len() < 2 || arg_vals.len() > 3 {
+                    return Err(format!(
+                        "{}(pola, file_target) atau {}(pola, file_target, middleware) memerlukan 2 atau 3 argumen.",
+                        callee, callee
+                    ));
+                }
+                let method = match callee {
+                    "arah_get" => "GET",
+                    "arah_post" => "POST",
+                    "arah_put" => "PUT",
+                    "arah_delete" => "DELETE",
+                    _ => "ANY",
+                };
+                self.routes.push(RouteEntry {
+                    method: method.to_string(),
+                    pattern: arg_vals[0].to_string(),
+                    target: arg_vals[1].to_string(),
+                    middleware: arg_vals.get(2).map(|v| v.to_string()),
+                });
+                return Ok(Value::Null);
+            }
             "db_sambung" => {
-                if arg_vals.len() != 1 {
+                if arg_vals.len() > 1 {
                     return Err(
-                        "db_sambung(url) memerlukan 1 argumen, contoh: db_sambung(\"mysql://root:@127.0.0.1:3306/waja_toko\")"
+                        "db_sambung() (otomatis dari .env) atau db_sambung(url) menerima maksimal 1 argumen."
                             .to_string(),
                     );
                 }
-                let url = arg_vals[0].to_string();
+                let url = if let Some(u) = arg_vals.first() {
+                    u.to_string()
+                } else {
+                    crate::db::build_url_from_env(&self.env_vars, true)?
+                };
                 let conn = DbConn::connect(&url)?;
                 self.db = Some(conn);
                 return Ok(Value::Bool(true));
@@ -894,6 +942,127 @@ impl Interpreter {
                 })?;
                 let affected = db.execute(&sql, &params)?;
                 return Ok(Value::Int(affected));
+            }
+            // === Schema Builder Migrasi ala Laravel ===
+            "skema_bikin" => {
+                if arg_vals.len() != 2 {
+                    return Err("skema_bikin(nama_tabel, [kolom...]) memerlukan 2 argumen.".to_string());
+                }
+                let table = arg_vals[0].to_string();
+                let cols = match &arg_vals[1] {
+                    Value::List(items) => items
+                        .iter()
+                        .map(|v| v.to_string())
+                        .filter(|s| !s.trim().is_empty())
+                        .collect::<Vec<String>>(),
+                    other => {
+                        return Err(format!(
+                            "Argumen kedua skema_bikin() harus berupa daftar [...], bukan '{}'.",
+                            other.type_name()
+                        ));
+                    }
+                };
+                if cols.is_empty() {
+                    return Err("skema_bikin() memerlukan minimal 1 kolom.".to_string());
+                }
+                let sql = format!(
+                    "CREATE TABLE IF NOT EXISTS `{}` ({})",
+                    table,
+                    cols.join(", ")
+                );
+                let db = self.db.as_mut().ok_or_else(|| {
+                    "Belum tersambung ke database. Panggil db_sambung() terlebih dahulu.".to_string()
+                })?;
+                db.execute(&sql, &[])?;
+                return Ok(Value::Bool(true));
+            }
+            "skema_hapus" => {
+                if arg_vals.len() != 1 {
+                    return Err("skema_hapus(nama_tabel) memerlukan 1 argumen.".to_string());
+                }
+                let table = arg_vals[0].to_string();
+                let sql = format!("DROP TABLE IF EXISTS `{}`", table);
+                let db = self.db.as_mut().ok_or_else(|| {
+                    "Belum tersambung ke database. Panggil db_sambung() terlebih dahulu.".to_string()
+                })?;
+                db.execute(&sql, &[])?;
+                return Ok(Value::Bool(true));
+            }
+            "kolom_id" => {
+                let name = arg_vals
+                    .first()
+                    .map(|v| v.to_string())
+                    .unwrap_or_else(|| "id".to_string());
+                return Ok(Value::Str(format!("`{}` INT AUTO_INCREMENT PRIMARY KEY", name)));
+            }
+            "kolom_teks" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("kolom_teks(nama) atau kolom_teks(nama, panjang) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let name = arg_vals[0].to_string();
+                let len = match arg_vals.get(1) {
+                    Some(Value::Int(n)) => *n,
+                    _ => 255,
+                };
+                return Ok(Value::Str(format!("`{}` VARCHAR({}) NOT NULL", name, len)));
+            }
+            "kolom_unik" => {
+                if arg_vals.is_empty() || arg_vals.len() > 2 {
+                    return Err("kolom_unik(nama) atau kolom_unik(nama, panjang) memerlukan 1 atau 2 argumen.".to_string());
+                }
+                let name = arg_vals[0].to_string();
+                let len = match arg_vals.get(1) {
+                    Some(Value::Int(n)) => *n,
+                    _ => 255,
+                };
+                return Ok(Value::Str(format!("`{}` VARCHAR({}) UNIQUE NOT NULL", name, len)));
+            }
+            "kolom_teks_panjang" => {
+                if arg_vals.len() != 1 {
+                    return Err("kolom_teks_panjang(nama) memerlukan 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(format!("`{}` TEXT", arg_vals[0])));
+            }
+            "kolom_angka" => {
+                if arg_vals.len() != 1 {
+                    return Err("kolom_angka(nama) memerlukan 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(format!("`{}` INT NOT NULL DEFAULT 0", arg_vals[0])));
+            }
+            "kolom_desimal" => {
+                if arg_vals.len() != 1 {
+                    return Err("kolom_desimal(nama) memerlukan 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(format!("`{}` DOUBLE NOT NULL DEFAULT 0", arg_vals[0])));
+            }
+            "kolom_logika" => {
+                if arg_vals.len() != 1 {
+                    return Err("kolom_logika(nama) memerlukan 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(format!("`{}` TINYINT(1) NOT NULL DEFAULT 0", arg_vals[0])));
+            }
+            "kolom_tanggal" => {
+                if arg_vals.len() != 1 {
+                    return Err("kolom_tanggal(nama) memerlukan 1 argumen.".to_string());
+                }
+                return Ok(Value::Str(format!("`{}` DATE", arg_vals[0])));
+            }
+            "kolom_relasi" => {
+                if arg_vals.len() != 2 {
+                    return Err("kolom_relasi(nama_kolom, tabel_tujuan) memerlukan 2 argumen.".to_string());
+                }
+                let col = arg_vals[0].to_string();
+                let ref_tbl = arg_vals[1].to_string();
+                return Ok(Value::Str(format!(
+                    "`{}` INT NOT NULL, FOREIGN KEY (`{}`) REFERENCES `{}`(`id`) ON DELETE CASCADE",
+                    col, col, ref_tbl
+                )));
+            }
+            "kolom_waktu" => {
+                return Ok(Value::Str(
+                    "`dibuat_pada` TIMESTAMP DEFAULT CURRENT_TIMESTAMP, `diubah_pada` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP"
+                        .to_string(),
+                ));
             }
             _ => {}
         }

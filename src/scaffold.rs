@@ -1,7 +1,13 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+
+use crate::db::{self, DbConn};
+use crate::diag;
+use crate::eval::{Interpreter, Value};
+use crate::lexer::Lexer;
+use crate::parser::Parser;
 
 // Ekstensi editor (syntax highlighting, logo WAJA, garis merah error) ditanam langsung ke dalam waja.exe
 const EXT_PACKAGE_JSON: &str = include_str!("../editors/waja-vscode/package.json");
@@ -10,6 +16,7 @@ const EXT_EXTENSION_JS: &str = include_str!("../editors/waja-vscode/extension.js
 const EXT_GRAMMAR_JSON: &str = include_str!("../editors/waja-vscode/syntaxes/waja.tmLanguage.json");
 const EXT_ICON_SVG: &str = include_str!("../editors/waja-vscode/icons/waja-wordmark.svg");
 const EXT_ICON_THEME: &str = include_str!("../editors/waja-vscode/icons/waja-icon-theme.json");
+const EXT_MASCOT_PNG: &[u8] = include_bytes!("../assets/waja-mascot.png");
 
 /// Memasang ekstensi Waja (warna syntax, logo WAJA, garis merah error) secara otomatis
 /// ke semua editor yang terdeteksi (VS Code, Antigravity, Cursor, Windsurf).
@@ -65,6 +72,8 @@ pub fn install_editor_extension() -> Result<(), String> {
         )?;
         write_file(&target.join("icons/waja-wordmark.svg"), EXT_ICON_SVG)?;
         write_file(&target.join("icons/waja-icon-theme.json"), EXT_ICON_THEME)?;
+        fs::write(target.join("icons/waja-mascot.png"), EXT_MASCOT_PNG)
+            .map_err(|e| format!("Gagal menulis ikon maskot di {}: {}", label, e))?;
 
         // Daftarkan ke extensions.json agar VS Code modern langsung mengenalinya otomatis
         let _ = register_in_extensions_json(ext_root, &target, "jokobim12.waja-lang", "1.0.0");
@@ -175,7 +184,16 @@ pub fn create_project(name: &str) -> Result<(), String> {
         ));
     }
 
-    let dirs = ["halaman", "halaman/artikel", "komponen", "model", "api", "publik"];
+    let dirs = [
+        "arah",
+        "halaman",
+        "halaman/artikel",
+        "komponen",
+        "model",
+        "migrasi",
+        "api",
+        "publik",
+    ];
     for d in &dirs {
         fs::create_dir_all(root.join(d))
             .map_err(|e| format!("Gagal membuat folder '{}': {}", d, e))?;
@@ -184,8 +202,13 @@ pub fn create_project(name: &str) -> Result<(), String> {
     let env_content = format!(
         "# Konfigurasi Aplikasi Waja\n\
          APP_NAMA=\"{}\"\n\
-         PORT=1010\n\
-         DB_URL=\"mysql://root:@127.0.0.1:3306/{}\"\n",
+         PORT=1010\n\n\
+         # Konfigurasi Database MySQL\n\
+         DB_HOST=127.0.0.1\n\
+         DB_PORT=3306\n\
+         DB_DATABASE={}\n\
+         DB_USERNAME=root\n\
+         DB_PASSWORD=\n",
         name,
         name.replace('-', "_")
     );
@@ -200,7 +223,16 @@ pub fn create_project(name: &str) -> Result<(), String> {
     );
     write_file(&root.join("waja.toml"), &toml_content)?;
 
-    let kepala = r#"{# Layout <head> dan pembuka halaman bersama #}
+    let arah_web = r#"// arah/web.wj - Daftar rute aplikasi Waja
+
+arah_get("/", "halaman/index.vista.wj")
+arah_get("/tentang", "halaman/tentang.vista.wj")
+arah_get("/artikel/{slug}", "halaman/artikel/detail.vista.wj")
+arah_get("/api/halo", "api/halo.wj")
+"#;
+    write_file(&root.join("arah/web.wj"), arah_web)?;
+
+    let kepala = r#"{{-- Layout <head> dan pembuka halaman bersama --}}
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -210,13 +242,15 @@ pub fn create_project(name: &str) -> Result<(), String> {
   <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
-  {% ambil "komponen/navbar.wj" %}
+  @ambil("komponen/navbar.vista.wj")
   <main class="flex-1 flex items-center justify-center px-6">
 "#;
-    write_file(&root.join("komponen/kepala.wj"), kepala)?;
+    write_file(&root.join("komponen/kepala.vista.wj"), kepala)?;
 
-    let navbar = r#"{# Komponen Header Bersama #}
-{% jalur = req_jalur() %}
+    let navbar = r#"{{-- Komponen Header Bersama --}}
+@waja
+  jalur = req_jalur()
+@tuntung
 <header class="h-14 shrink-0 bg-white border-b border-neutral-200">
   <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between">
     <a href="/" class="flex items-center gap-3">
@@ -224,15 +258,15 @@ pub fn create_project(name: &str) -> Result<(), String> {
       <span class="px-2 py-0.5 text-xs font-mono bg-neutral-100 border border-neutral-200 text-neutral-600 rounded-sm">v1.0.0</span>
     </a>
     <nav class="flex items-center gap-6 text-sm">
-      <a href="/" class="{% mun jalur == "/": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Beranda</a>
-      <a href="/tentang" class="{% mun jalur == "/tentang": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Tentang</a>
-      <a href="/artikel/waja-framework" class="{% mun jalur == "/artikel/waja-framework": %}text-[#DD6B3B] font-medium{% lain: %}text-neutral-600 hover:text-neutral-900{% tuntung %}">Dynamic Route</a>
+      <a href="/" class="@mun(jalur == "/") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Beranda</a>
+      <a href="/tentang" class="@mun(jalur == "/tentang") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Tentang</a>
+      <a href="/artikel/waja-framework" class="@mun(jalur == "/artikel/waja-framework") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Dynamic Route</a>
       <a href="/api/halo" target="_blank" class="text-neutral-600 hover:text-neutral-900">JSON API</a>
     </nav>
   </div>
 </header>
 "#;
-    write_file(&root.join("komponen/navbar.wj"), navbar)?;
+    write_file(&root.join("komponen/navbar.vista.wj"), navbar)?;
 
     let kaki = r#"  </main>
   <footer class="h-12 shrink-0 bg-white border-t border-neutral-200">
@@ -244,10 +278,12 @@ pub fn create_project(name: &str) -> Result<(), String> {
 </body>
 </html>
 "#;
-    write_file(&root.join("komponen/kaki.wj"), kaki)?;
+    write_file(&root.join("komponen/kaki.vista.wj"), kaki)?;
 
-    let index = r#"{% judul = "Beranda" %}
-{% ambil "komponen/kepala.wj" %}
+    let index = r#"@waja
+  judul = "Beranda"
+@tuntung
+@ambil("komponen/kepala.vista.wj")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
 
@@ -266,7 +302,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
     <div class="border-t border-neutral-200 divide-y divide-neutral-200 text-sm">
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">01</span>
-        <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/index.wj</code></span>
+        <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/index.vista.wj</code></span>
       </div>
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">02</span>
@@ -274,7 +310,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
       </div>
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">03</span>
-        <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_URL</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> untuk koneksi database MySQL</span>
+        <span class="text-neutral-700">Atur <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">DB_DATABASE</code> di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">.env</code> lalu jalankan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">waja migrasi</code></span>
       </div>
     </div>
 
@@ -292,27 +328,35 @@ pub fn create_project(name: &str) -> Result<(), String> {
   <div class="lg:col-span-5 p-9 bg-neutral-50 flex flex-col justify-center">
     <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Struktur Proyek</p>
     <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
-      <div class="px-3.5 py-3 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">halaman/</span>
-        <span class="text-neutral-500">Rute dan tampilan</span>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">arah/web.wj</span>
+        <span class="text-neutral-500">Daftar rute aplikasi</span>
       </div>
-      <div class="px-3.5 py-3 flex items-center justify-between">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">halaman/</span>
+        <span class="text-neutral-500">Tampilan (.vista.wj)</span>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
         <span class="font-mono font-semibold text-neutral-900">komponen/</span>
         <span class="text-neutral-500">Bagian UI bersama</span>
       </div>
-      <div class="px-3.5 py-3 flex items-center justify-between">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
         <span class="font-mono font-semibold text-neutral-900">model/</span>
         <span class="text-neutral-500">Logika dan query DB</span>
       </div>
-      <div class="px-3.5 py-3 flex items-center justify-between">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
+        <span class="font-mono font-semibold text-neutral-900">migrasi/</span>
+        <span class="text-neutral-500">Skema tabel MySQL</span>
+      </div>
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
         <span class="font-mono font-semibold text-neutral-900">api/</span>
         <span class="text-neutral-500">Endpoint REST JSON</span>
       </div>
-      <div class="px-3.5 py-3 flex items-center justify-between">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
         <span class="font-mono font-semibold text-neutral-900">publik/</span>
         <span class="text-neutral-500">Aset CSS dan gambar</span>
       </div>
-      <div class="px-3.5 py-3 flex items-center justify-between">
+      <div class="px-3.5 py-2.5 flex items-center justify-between">
         <span class="font-mono font-semibold text-neutral-900">.env</span>
         <span class="text-neutral-500">Konfigurasi dan MySQL</span>
       </div>
@@ -321,13 +365,15 @@ pub fn create_project(name: &str) -> Result<(), String> {
 
 </div>
 
-{% ambil "komponen/kaki.wj" %}
+@ambil("komponen/kaki.vista.wj")
 "#;
-    write_file(&root.join("halaman/index.wj"), index)?;
+    write_file(&root.join("halaman/index.vista.wj"), index)?;
     write_file(&root.join("publik/waja-logo.svg"), EXT_ICON_SVG)?;
 
-    let tentang = r#"{% judul = "Tentang" %}
-{% ambil "komponen/kepala.wj" %}
+    let tentang = r#"@waja
+  judul = "Tentang"
+@tuntung
+@ambil("komponen/kepala.vista.wj")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
 
@@ -384,31 +430,30 @@ pub fn create_project(name: &str) -> Result<(), String> {
 
 </div>
 
-{% ambil "komponen/kaki.wj" %}
+@ambil("komponen/kaki.vista.wj")
 "#;
-    write_file(&root.join("halaman/tentang.wj"), tentang)?;
+    write_file(&root.join("halaman/tentang.vista.wj"), tentang)?;
 
-    let api_halo = r#"{# Endpoint REST API: GET /api/halo #}
-{%
-  kirim_json({
+    let api_halo = r#"// Endpoint REST API murni Waja (.wj): GET /api/halo
+
+kirim_json({
     "status": "ok",
     "aplikasi": env("APP_NAMA", "Waja App"),
     "pencipta": "Joko Bimantaro (Jokobim)",
     "pesan": "Halo dari Waja REST API!"
-  })
-%}
+})
 "#;
     write_file(&root.join("api/halo.wj"), api_halo)?;
 
     let css = "/* File CSS statis publik (diakses lewat /gaya.css) */\n";
     write_file(&root.join("publik/gaya.css"), css)?;
 
-    let artikel_slug = r#"{# Contoh Dynamic Routing: akses di /artikel/halo-banjar atau /artikel/apa-saja #}
-{%
+    let artikel_slug = r#"{{-- Contoh Dynamic Routing: akses di /artikel/halo-banjar atau /artikel/apa-saja --}}
+@waja
   slug = req_param("slug", "tanpa-slug")
   judul = "Artikel: " + slug
-%}
-{% ambil "komponen/kepala.wj" %}
+@tuntung
+@ambil("komponen/kepala.vista.wj")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9 space-y-6">
   <div>
@@ -417,7 +462,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
       Parameter URL: <span class="font-mono text-[#DD6B3B]">{{ slug }}</span>
     </h1>
     <p class="mt-2 text-sm text-neutral-600">
-      Halaman ini dirender dari <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/artikel/[slug].wj</code> menggunakan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">req_param("slug")</code>.
+      Halaman ini dirender dari <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">halaman/artikel/detail.vista.wj</code> lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">arah_get("/artikel/{slug}", ...)</code> menggunakan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">req_param("slug")</code>.
     </p>
   </div>
 
@@ -428,17 +473,28 @@ pub fn create_project(name: &str) -> Result<(), String> {
   </div>
 </div>
 
-{% ambil "komponen/kaki.wj" %}
+@ambil("komponen/kaki.vista.wj")
 "#;
-    write_file(&root.join("halaman/artikel/[slug].wj"), artikel_slug)?;
+    write_file(&root.join("halaman/artikel/detail.vista.wj"), artikel_slug)?;
 
-    let model_contoh = r#"# Contoh Model/Layanan — impor di halaman lewat: {% ambil "model/contoh.wj" %}
+    let model_contoh = r#"// Contoh Model/Layanan - impor di halaman lewat: @ambil("model/contoh.wj")
 
-gawi format_rupiah(nilai):
+gawi format_rupiah(nilai) {
     bulik "Rp " + teks(nilai)
-tuntung
+}
 "#;
     write_file(&root.join("model/contoh.wj"), model_contoh)?;
+
+    let migrasi_awal = r#"// migrasi/001_pengguna.wj - Jalankan lewat: waja migrasi
+
+skema_bikin("pengguna", [
+    kolom_id(),
+    kolom_teks("nama", 120),
+    kolom_unik("email", 160),
+    kolom_waktu()
+])
+"#;
+    write_file(&root.join("migrasi/001_pengguna.wj"), migrasi_awal)?;
 
     println!("Proyek Waja '{}' berhasil dibuat!", name);
     println!();
@@ -446,9 +502,11 @@ tuntung
     println!("  {}/", name);
     println!("  ├── .env");
     println!("  ├── waja.toml");
-    println!("  ├── halaman/     (Views & Dynamic Routing [id].wj)");
+    println!("  ├── arah/        (Routing aplikasi: arah/web.wj)");
+    println!("  ├── halaman/     (Views Vista: *.vista.wj)");
     println!("  ├── komponen/    (Layout, Navbar, Footer)");
     println!("  ├── model/       (Logika bisnis & query database)");
+    println!("  ├── migrasi/     (Migrasi tabel MySQL: waja migrasi)");
     println!("  ├── api/         (REST JSON API)");
     println!("  └── publik/      (CSS, JS, Gambar)");
     println!();
@@ -462,10 +520,10 @@ tuntung
 /// Generator ala `php artisan make:...`:
 /// `waja bikin halaman <nama>`, `waja bikin komponen <nama>`, `waja bikin api <nama>`
 pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
-    let clean = name.trim_end_matches(".wj");
+    let clean = name.trim_end_matches(".vista.wj").trim_end_matches(".wj");
     match kind {
         "halaman" => {
-            let path = Path::new("halaman").join(format!("{}.wj", clean));
+            let path = Path::new("halaman").join(format!("{}.vista.wj", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -474,23 +532,24 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             }
             let title = capitalize(clean);
             let content = format!(
-                "{{% judul = \"{}\" %}}\n\
-                 {{% ambil \"komponen/kepala.wj\" %}}\n\n\
+                "@waja\n  judul = \"{}\"\n@tuntung\n\
+                 @ambil(\"komponen/kepala.vista.wj\")\n\n\
                  <div class=\"max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9\">\n  \
                    <h1 class=\"text-2xl font-bold text-neutral-900\">{}</h1>\n  \
                    <p class=\"mt-2 text-sm text-neutral-600\">Halaman baru siap diedit di <code class=\"px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs\">{}</code>.</p>\n\
                  </div>\n\n\
-                 {{% ambil \"komponen/kaki.wj\" %}}\n",
+                 @ambil(\"komponen/kaki.vista.wj\")\n",
                 title,
                 title,
                 path.display()
             );
             write_file(&path, &content)?;
+            append_arah_route(&format!("arah_get(\"/{}\", \"halaman/{}.vista.wj\")", clean, clean));
             println!("Halaman dibuat: {} (akses di http://localhost:1010/{})", path.display(), clean);
             Ok(())
         }
         "komponen" => {
-            let path = Path::new("komponen").join(format!("{}.wj", clean));
+            let path = Path::new("komponen").join(format!("{}.vista.wj", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -498,8 +557,8 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
             let content = format!(
-                "{{# Komponen {} - pakai lewat: {{% ambil \"komponen/{}.wj\" %}} #}}\n\
-                 <div class=\"p-4 rounded-xl bg-white border border-slate-200\">\n  \
+                "{{{{-- Komponen {} - pakai lewat: @ambil(\"komponen/{}.vista.wj\") --}}}} \n\
+                 <div class=\"p-4 rounded-sm bg-white border border-neutral-200\">\n  \
                    Komponen {}\n\
                  </div>\n",
                 clean, clean, clean
@@ -517,17 +576,16 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
             let content = format!(
-                "{{# Endpoint REST API: /api/{} #}}\n\
-                 {{%\n  \
-                   kirim_json({{\n    \
-                     \"status\": \"ok\",\n    \
-                     \"endpoint\": \"/api/{}\",\n    \
-                     \"data\": []\n  \
-                   }})\n\
-                 %}}\n",
+                "// Endpoint REST API murni Waja: /api/{}\n\n\
+                 kirim_json({{\n  \
+                   \"status\": \"ok\",\n  \
+                   \"endpoint\": \"/api/{}\",\n  \
+                   \"data\": []\n\
+                 }})\n",
                 clean, clean
             );
             write_file(&path, &content)?;
+            append_arah_route(&format!("arah_get(\"/api/{}\", \"api/{}.wj\")", clean, clean));
             println!("API dibuat: {} (akses di http://localhost:1010/api/{})", path.display(), clean);
             Ok(())
         }
@@ -540,20 +598,170 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
             let content = format!(
-                "# Model {} — impor lewat: {{% ambil \"model/{}.wj\" %}}\n\n\
-                 gawi semua_{}():\n  \
+                "// Model {} - impor lewat: @ambil(\"model/{}.wj\")\n\n\
+                 gawi semua_{}() {{\n  \
                    bulik db_cari(\"SELECT * FROM {} ORDER BY id DESC\")\n\
-                 tuntung\n",
+                 }}\n",
                 clean, clean, clean, clean
             );
             write_file(&path, &content)?;
             println!("Model dibuat: {}", path.display());
             Ok(())
         }
+        "migrasi" => {
+            let dir = Path::new("migrasi");
+            fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+
+            let mut next_num: usize = 1;
+            if let Ok(entries) = fs::read_dir(dir) {
+                for entry in entries.flatten() {
+                    let fname = entry.file_name().to_string_lossy().to_string();
+                    if fname.ends_with(".wj") {
+                        next_num += 1;
+                    }
+                }
+            }
+
+            let table_name = clean.replace('-', "_");
+            let file_name = format!("{:03}_{}.wj", next_num, table_name);
+            let path = dir.join(&file_name);
+            let content = format!(
+                "// migrasi/{} - Jalankan lewat: waja migrasi\n\n\
+                 skema_bikin(\"{}\", [\n  \
+                   kolom_id(),\n  \
+                   kolom_teks(\"nama\", 120),\n  \
+                   kolom_waktu()\n\
+                 ])\n",
+                file_name, table_name
+            );
+            write_file(&path, &content)?;
+            println!("Migrasi dibuat: {} (jalankan: waja migrasi)", path.display());
+            Ok(())
+        }
         other => Err(format!(
-            "Jenis '{}' tidak dikenal. Pilih: halaman, komponen, model, atau api.\nContoh: waja bikin halaman produk",
+            "Jenis '{}' tidak dikenal. Pilih: halaman, komponen, model, api, atau migrasi.\nContoh: waja bikin migrasi produk",
             other
         )),
+    }
+}
+
+/// Menjalankan migrasi database ala `php artisan migrate`:
+/// 1. Membaca .env (DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD)
+/// 2. Otomatis membuat database jika belum ada (CREATE DATABASE IF NOT EXISTS)
+/// 3. Menjalankan semua file di folder migrasi/ yang belum pernah dieksekusi
+pub fn run_migrations() -> Result<(), String> {
+    let cwd = Path::new(".");
+    let env_vars = load_dotenv(cwd);
+
+    // 1. Otomatis buat database jika belum ada
+    let db_name = db::ensure_database(&env_vars)?;
+    println!("Database '{}' siap.", db_name);
+
+    // 2. Sambungkan ke database & siapkan tabel pelacak waja_migrasi
+    let db_url = db::build_url_from_env(&env_vars, true)?;
+    let mut tracker = DbConn::connect(&db_url)?;
+    tracker.execute(
+        "CREATE TABLE IF NOT EXISTS waja_migrasi (\
+            id INT AUTO_INCREMENT PRIMARY KEY, \
+            nama VARCHAR(255) UNIQUE NOT NULL, \
+            dijalankan_pada TIMESTAMP DEFAULT CURRENT_TIMESTAMP\
+        )",
+        &[],
+    )?;
+
+    let existing_val = tracker.query("SELECT nama FROM waja_migrasi", &[])?;
+    let mut already_run = HashSet::new();
+    if let Value::List(rows) = existing_val {
+        for row in rows {
+            if let Value::Map(map) = row {
+                if let Some(name) = map.get("nama") {
+                    already_run.insert(name.to_string());
+                }
+            }
+        }
+    }
+
+    // 3. Kumpulkan file .wj di folder migrasi/ secara berurutan
+    let migrasi_dir = Path::new("migrasi");
+    if !migrasi_dir.is_dir() {
+        return Err("Folder 'migrasi/' tidak ditemukan di proyek ini.".to_string());
+    }
+
+    let mut files: Vec<PathBuf> = Vec::new();
+    for entry in fs::read_dir(migrasi_dir)
+        .map_err(|e| format!("Gagal membaca folder migrasi/: {}", e))?
+        .flatten()
+    {
+        let p = entry.path();
+        if p.is_file() && p.extension().and_then(|e| e.to_str()) == Some("wj") {
+            files.push(p);
+        }
+    }
+    files.sort();
+
+    let mut executed = 0;
+    for file_path in files {
+        let fname = file_path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if already_run.contains(&fname) {
+            continue;
+        }
+
+        let source = fs::read_to_string(&file_path)
+            .map_err(|e| format!("Gagal membaca '{}': {}", file_path.display(), e))?;
+        let label = file_path.display().to_string();
+
+        let conn = DbConn::connect(&db_url)?;
+        let mut interp = Interpreter::new();
+        interp.set_context(migrasi_dir.to_path_buf(), Some(cwd.to_path_buf()), false);
+        interp.set_env(env_vars.clone());
+        interp.attach_db(conn);
+
+        let mut lexer = Lexer::new(&source);
+        let tokens = lexer
+            .tokenize()
+            .map_err(|e| diag::format_error(&label, &source, &e, None))?;
+        let mut parser = Parser::new(tokens);
+        let stmts = parser
+            .parse()
+            .map_err(|e| diag::format_error(&label, &source, &e, None))?;
+        interp
+            .eval_program(&stmts)
+            .map_err(|e| diag::format_error(&label, &source, &e, None))?;
+
+        tracker.execute(
+            "INSERT INTO waja_migrasi (nama) VALUES (?)",
+            &[Value::Str(fname.clone())],
+        )?;
+        println!("  [OK] {} berhasil dimigrasi.", fname);
+        executed += 1;
+    }
+
+    if executed == 0 {
+        println!("Sudah up-to-date. Tidak ada migrasi baru.");
+    } else {
+        println!("Tuntung! {} file migrasi berhasil dijalankan.", executed);
+    }
+
+    Ok(())
+}
+
+fn append_arah_route(line: &str) {
+    let arah_path = Path::new("arah").join("web.wj");
+    if !arah_path.is_file() {
+        return;
+    }
+    if let Ok(mut content) = fs::read_to_string(&arah_path) {
+        if !content.contains(line) {
+            if !content.ends_with('\n') {
+                content.push('\n');
+            }
+            content.push_str(line);
+            content.push('\n');
+            let _ = fs::write(&arah_path, content);
+        }
     }
 }
 

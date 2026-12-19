@@ -1,4 +1,4 @@
-# Contoh program pertama bahasa Waja (.wj)
+// Contoh program pertama bahasa Waja (.wj)
 
 tatap KOTA = "Banjarmasin"
 ngaran = "Budi"
@@ -6,25 +6,30 @@ umur = 20
 
 padah("Selamat datang di Waja dari " + KOTA + "!")
 
-gawi sapa(orang):
+gawi sapa(orang) {
     bulik "Halo, " + orang + "! Waja sampai kaputing!"
-tuntung
+}
 
 padah(sapa(ngaran))
 
-mun umur >= 17 wan kada salah:
+mun (umur >= 17 wan kada salah) {
     padah("Status: Sudah ganal")
-lain:
+} lain {
     padah("Status: Masih anum")
-tuntung
+}
 
 padah("Hitungan 1 sampai 5:")
-ulang i di 1..5:
+ulang (i di 1..5) {
     padah("  angka:", i)
-tuntung
+}
 
-wadai = ["Bingka", "Amparan Tatak", "Sari Muka"]
+wadai = [
+    {"nama": "Bingka", "harga": 25000},
+    {"nama": "Amparan Tatak", "harga": 20000},
+    {"nama": "Sari Muka", "harga": 18000}
+]
+
 padah("Daftar wadai Banjar (" + teks(panjang(wadai)) + " macam):")
-ulang w di wadai:
-    padah(" -", w)
-tuntung
+ulang (w di wadai) {
+    padah(" -", w.nama, "Rp", w.harga)
+}

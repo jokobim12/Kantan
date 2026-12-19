@@ -10,7 +10,9 @@ pub struct CompiledTemplate {
     pub line_map: Vec<usize>,
 }
 
-/// Mengubah template HTML + Waja (`{% ... %}`, `{{ ... }}`, `{{{ ... }}}`, `{# ... #}`)
+/// Mengubah template HTML + Waja bergaya Laravel Blade
+/// (`@waja ... @tuntung`, `@mun(...)`, `@munlain(...)`, `@lain`, `@ulang(...)`,
+/// `@salaman(...)`, `@ambil(...)`, `@tuntung`, `{{ ... }}`, `{!! ... !!}`, `{{-- ... --}}`)
 /// menjadi kode sumber Waja beserta peta nomor baris aslinya.
 pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
     let mut out = String::new();
@@ -29,49 +31,32 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
             continue;
         }
 
-        // Deteksi tag penutup '%}' tanpa pembuka '{%'
-        if bytes[i] == b'%' && i + 1 < len && bytes[i + 1] == b'}' {
-            return Err(format!(
-                "[Baris {}] Ditemukan penutup '%}}' tanpa pembuka '{{%' sebelumnya. Periksa apakah kamu lupa menulis '{{%'.",
-                cur_line
-            ));
-        }
-
-        // Deteksi tag penutup '}}' tanpa pembuka '{{'
-        if bytes[i] == b'}' && i + 1 < len && bytes[i + 1] == b'}' {
-            return Err(format!(
-                "[Baris {}] Ditemukan penutup '}}}}' tanpa pembuka '{{{{' sebelumnya. Periksa apakah kamu lupa menulis '{{{{'.",
-                cur_line
-            ));
-        }
-
+        // === Tag kurung kurawal: {{-- ... --}}, {!! ... !!}, {{ ... }} ===
         if bytes[i] == b'{' && i + 1 < len {
-            let next = bytes[i + 1];
-
-            // Komentar template: {# ... #}
-            if next == b'#' {
+            // Komentar Blade: {{-- ... --}}
+            if template[i..].starts_with("{{--") {
                 push_raw_chunk(&mut out, &mut line_map, &template[text_start..i], text_start_line);
-                let start = i + 2;
-                let end = find_closing(template, start, "#}").ok_or_else(|| {
+                let start = i + 4;
+                let end = find_closing(template, start, "--}}").ok_or_else(|| {
                     format!(
-                        "[Baris {}] Tag komentar '{{#' tidak ditutup dengan '#}}'.",
+                        "[Baris {}] Tag komentar '{{{{--' tidak ditutup dengan '--}}}}'.",
                         cur_line
                     )
                 })?;
                 cur_line += count_newlines(&template[start..end]);
-                i = end + 2;
+                i = end + 4;
                 text_start = i;
                 text_start_line = cur_line;
                 continue;
             }
 
-            // Raw unescaped output: {{{ ... }}}
-            if next == b'{' && i + 2 < len && bytes[i + 2] == b'{' {
+            // Raw unescaped output: {!! ... !!}
+            if template[i..].starts_with("{!!") {
                 push_raw_chunk(&mut out, &mut line_map, &template[text_start..i], text_start_line);
                 let start = i + 3;
-                let end = find_closing(template, start, "}}}").ok_or_else(|| {
+                let end = find_closing(template, start, "!!}").ok_or_else(|| {
                     format!(
-                        "[Baris {}] Tag '{{{{{{' tidak ditutup dengan '}}}}}}'.",
+                        "[Baris {}] Tag '{{!!' tidak ditutup dengan '!!}}'.",
                         cur_line
                     )
                 })?;
@@ -88,7 +73,7 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
             }
 
             // Escaped output (aman dari XSS): {{ ... }}
-            if next == b'{' {
+            if template[i..].starts_with("{{") {
                 push_raw_chunk(&mut out, &mut line_map, &template[text_start..i], text_start_line);
                 let start = i + 2;
                 let end = find_closing(template, start, "}}").ok_or_else(|| {
@@ -108,30 +93,85 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
                 text_start_line = cur_line;
                 continue;
             }
+        }
 
-            // Blok logika Waja: {% ... %}
-            if next == b'%' {
+        // Deteksi penutup '}}' atau '!!}' tanpa pembuka
+        if template[i..].starts_with("}}") {
+            return Err(format!(
+                "[Baris {}] Ditemukan penutup '}}}}' tanpa pembuka '{{{{' sebelumnya.",
+                cur_line
+            ));
+        }
+        if template[i..].starts_with("!!}") {
+            return Err(format!(
+                "[Baris {}] Ditemukan penutup '!!}}' tanpa pembuka '{{!!' sebelumnya.",
+                cur_line
+            ));
+        }
+
+        // === Directive Blade: @waja, @mun, @munlain, @lain, @ulang, @salaman, @ambil, @tuntung ===
+        if bytes[i] == b'@' {
+            if let Some((kw, after_kw)) = match_directive(&template[i + 1..]) {
+                let abs_after_kw = i + 1 + after_kw;
                 push_raw_chunk(&mut out, &mut line_map, &template[text_start..i], text_start_line);
-                let start = i + 2;
-                let end = find_closing(template, start, "%}").ok_or_else(|| {
-                    format!(
-                        "[Baris {}] Tag '{{%' tidak ditutup dengan '%}}'.",
-                        cur_line
-                    )
-                })?;
-                let raw_code = &template[start..end];
-                let code = raw_code.trim();
-                if !code.is_empty() {
-                    let code_start_line = cur_line + count_leading_newlines(raw_code);
-                    push_code_lines(&mut out, &mut line_map, code, code_start_line);
+
+                match kw {
+                    "waja" => {
+                        let end = find_directive_tuntung(template, abs_after_kw).ok_or_else(|| {
+                            format!(
+                                "[Baris {}] Blok '@waja' tidak ditutup dengan '@tuntung'.",
+                                cur_line
+                            )
+                        })?;
+                        let raw_code = &template[abs_after_kw..end];
+                        let trimmed = raw_code.trim();
+                        if !trimmed.is_empty() {
+                            let start_line = cur_line + count_leading_newlines(raw_code);
+                            push_code_lines(&mut out, &mut line_map, trimmed, start_line);
+                        }
+                        cur_line += count_newlines(raw_code);
+                        i = end + "@tuntung".len();
+                        text_start = i;
+                        text_start_line = cur_line;
+                        continue;
+                    }
+                    "mun" | "munlain" | "ulang" | "salaman" | "ambil" => {
+                        let (inner, end_pos, nl_count) =
+                            read_paren_expr(template, abs_after_kw, cur_line, kw)?;
+                        let stmt_line = match kw {
+                            "mun" => format!("mun ({}) {{", inner.trim()),
+                            "munlain" => format!("}} munlain ({}) {{", inner.trim()),
+                            "ulang" => format!("ulang ({}) {{", inner.trim()),
+                            "salaman" => format!("salaman ({}) {{", inner.trim()),
+                            "ambil" => format!("ambil ({})", inner.trim()),
+                            _ => unreachable!(),
+                        };
+                        push_code_lines(&mut out, &mut line_map, &stmt_line, cur_line);
+                        cur_line += nl_count;
+                        i = end_pos;
+                        text_start = i;
+                        text_start_line = cur_line;
+                        continue;
+                    }
+                    "lain" => {
+                        push_code_lines(&mut out, &mut line_map, "} lain {", cur_line);
+                        i = abs_after_kw;
+                        text_start = i;
+                        text_start_line = cur_line;
+                        continue;
+                    }
+                    "tuntung" => {
+                        push_code_lines(&mut out, &mut line_map, "}", cur_line);
+                        i = abs_after_kw;
+                        text_start = i;
+                        text_start_line = cur_line;
+                        continue;
+                    }
+                    _ => {}
                 }
-                cur_line += count_newlines(raw_code);
-                i = end + 2;
-                text_start = i;
-                text_start_line = cur_line;
-                continue;
             }
         }
+
         i += 1;
     }
 
@@ -143,6 +183,11 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
         code: out,
         line_map,
     })
+}
+
+/// Menentukan apakah file adalah template Vista (`.vista.wj`).
+pub fn is_vista_file(path: &str) -> bool {
+    path.ends_with(".vista.wj")
 }
 
 /// Menjalankan template `.wj` tanpa mengosongkan buffer HTML (dipakai oleh Web Server).
@@ -179,6 +224,100 @@ pub fn render_template(
 ) -> Result<String, String> {
     run_template(file_label, template, interpreter)?;
     Ok(interpreter.take_html())
+}
+
+fn match_directive(after_at: &str) -> Option<(&'static str, usize)> {
+    const DIRECTIVES: &[&str] = &[
+        "munlain", "salaman", "tuntung", "ulang", "ambil", "waja", "lain", "mun",
+    ];
+    for &kw in DIRECTIVES {
+        if let Some(rest) = after_at.strip_prefix(kw) {
+            let next_ok = rest
+                .chars()
+                .next()
+                .map_or(true, |c| !c.is_alphanumeric() && c != '_' && c != '.');
+            if next_ok {
+                return Some((kw, kw.len()));
+            }
+        }
+    }
+    None
+}
+
+fn find_directive_tuntung(s: &str, start: usize) -> Option<usize> {
+    let mut pos = start;
+    while let Some(offset) = s[pos..].find("@tuntung") {
+        let abs = pos + offset;
+        let after = abs + "@tuntung".len();
+        let next_ok = s[after..]
+            .chars()
+            .next()
+            .map_or(true, |c| !c.is_alphanumeric() && c != '_');
+        if next_ok {
+            return Some(abs);
+        }
+        pos = after;
+    }
+    None
+}
+
+fn read_paren_expr(
+    s: &str,
+    start: usize,
+    line: usize,
+    kw: &str,
+) -> Result<(String, usize, usize), String> {
+    let bytes = s.as_bytes();
+    let mut i = start;
+    let mut nl = 0;
+
+    // Lewati spasi/tab sebelum '('
+    while i < bytes.len() && (bytes[i] == b' ' || bytes[i] == b'\t') {
+        i += 1;
+    }
+
+    if i >= bytes.len() || bytes[i] != b'(' {
+        return Err(format!(
+            "[Baris {}] Directive '@{}' harus diikuti tanda kurung '(...)'. Contoh: @{}(...)",
+            line, kw, kw
+        ));
+    }
+
+    i += 1; // lewati '('
+    let expr_start = i;
+    let mut depth: usize = 1;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut prev_bs = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if b == b'\n' {
+            nl += 1;
+        }
+        if b == b'\'' && !in_double && !prev_bs {
+            in_single = !in_single;
+        } else if b == b'"' && !in_single && !prev_bs {
+            in_double = !in_double;
+        } else if !in_single && !in_double {
+            if b == b'(' {
+                depth += 1;
+            } else if b == b')' {
+                depth -= 1;
+                if depth == 0 {
+                    let inner = s[expr_start..i].to_string();
+                    return Ok((inner, i + 1, nl));
+                }
+            }
+        }
+        prev_bs = b == b'\\' && !prev_bs;
+        i += 1;
+    }
+
+    Err(format!(
+        "[Baris {}] Tanda kurung '(' pada '@{}' tidak ditutup dengan ')'.",
+        line, kw
+    ))
 }
 
 fn find_closing(s: &str, start: usize, delim: &str) -> Option<usize> {

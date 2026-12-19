@@ -55,6 +55,12 @@ fn main() {
                 process::exit(1);
             }
         }
+        "migrasi" => {
+            if let Err(err) = scaffold::run_migrations() {
+                eprintln!("Error: {}", err);
+                process::exit(1);
+            }
+        }
         "bikin" => {
             let kind = args.get(2).map(|s| s.as_str());
             let name = args.get(3).map(|s| s.as_str());
@@ -66,8 +72,8 @@ fn main() {
                     }
                 }
                 _ => {
-                    eprintln!("Cara pakai: waja bikin <halaman|komponen|model|api> <nama>");
-                    eprintln!("Contoh    : waja bikin halaman produk");
+                    eprintln!("Cara pakai: waja bikin <halaman|komponen|model|api|migrasi> <nama>");
+                    eprintln!("Contoh    : waja bikin migrasi produk");
                     process::exit(1);
                 }
             }
@@ -198,11 +204,13 @@ fn print_help() {
     println!("Waja v{} - Bahasa & Framework Full-Stack Ringan Berbahasa Banjar", VERSION);
     println!();
     println!("Cara pakai:");
-    println!("  waja baru <nama>                      Buat proyek web full-stack baru (ala Laravel)");
+    println!("  waja baru <nama>                      Buat proyek web full-stack baru");
     println!("  waja bikin halaman <nama>             Generate halaman baru di halaman/<nama>.wj");
     println!("  waja bikin komponen <nama>            Generate komponen baru di komponen/<nama>.wj");
     println!("  waja bikin model <nama>               Generate model baru di model/<nama>.wj");
     println!("  waja bikin api <nama>                 Generate REST API baru di api/<nama>.wj");
+    println!("  waja bikin migrasi <nama>             Generate file migrasi baru di migrasi/");
+    println!("  waja migrasi                          Buat database & jalankan migrasi MySQL dari .env");
     println!("  waja pasang-editor                    Pasang warna syntax, logo WAJA & error checker ke VS Code");
     println!("  waja jalan [folder] [port]            Nyalakan Web Server bawaan");
     println!("  waja <file.wj>                        Jalankan script Waja di terminal");

@@ -40,11 +40,13 @@ pub enum TokenKind {
     LtEq,     // <=
     Gt,       // >
     GtEq,     // >=
+    Dot,      // .
     DotDot,   // ..
 
     // Simbol
-    Colon,    // :
-    Comma,    // ,
+    Colon,     // :
+    Semicolon, // ;
+    Comma,     // ,
     LParen,   // (
     RParen,   // )
     LBracket, // [

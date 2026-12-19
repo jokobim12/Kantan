@@ -3,28 +3,29 @@
   "name": "Waja",
   "scopeName": "source.waja",
   "patterns": [
-    { "include": "#template-comment" },
-    { "include": "#template-raw" },
-    { "include": "#template-expr" },
-    { "include": "#template-block" },
+    { "include": "#blade-comment" },
+    { "include": "#blade-raw" },
+    { "include": "#blade-expr" },
+    { "include": "#blade-waja-block" },
+    { "include": "#blade-directive" },
     { "include": "#html-comment" },
     { "include": "#html-tag" },
-    { "include": "#waja-line-comment" },
+    { "include": "#waja-comments" },
     { "include": "#waja-core" }
   ],
   "repository": {
-    "template-comment": {
+    "blade-comment": {
       "name": "comment.block.waja",
-      "begin": "\\{#",
-      "end": "#\\}"
+      "begin": "\\{\\{--",
+      "end": "--\\}\\}"
     },
-    "template-raw": {
+    "blade-raw": {
       "name": "meta.embedded.expression.waja",
-      "begin": "\\{\\{\\{",
+      "begin": "\\{!!",
       "beginCaptures": {
         "0": { "name": "punctuation.definition.tag.begin.waja keyword.operator.waja" }
       },
-      "end": "\\}\\}\\}",
+      "end": "!!\\}",
       "endCaptures": {
         "0": { "name": "punctuation.definition.tag.end.waja keyword.operator.waja" }
       },
@@ -32,7 +33,7 @@
         { "include": "#waja-code" }
       ]
     },
-    "template-expr": {
+    "blade-expr": {
       "name": "meta.embedded.expression.waja",
       "begin": "\\{\\{",
       "beginCaptures": {
@@ -46,18 +47,40 @@
         { "include": "#waja-code" }
       ]
     },
-    "template-block": {
+    "blade-waja-block": {
       "name": "meta.embedded.block.waja",
-      "begin": "\\{%",
+      "begin": "(?<![a-zA-Z0-9_.])(@waja)\\b",
       "beginCaptures": {
-        "0": { "name": "punctuation.definition.tag.begin.waja keyword.control.waja" }
+        "1": { "name": "keyword.control.directive.waja" }
       },
-      "end": "%\\}",
+      "end": "(?<![a-zA-Z0-9_.])(@tuntung)\\b",
       "endCaptures": {
-        "0": { "name": "punctuation.definition.tag.end.waja keyword.control.waja" }
+        "1": { "name": "keyword.control.directive.waja" }
       },
       "patterns": [
         { "include": "#waja-code" }
+      ]
+    },
+    "blade-directive": {
+      "patterns": [
+        {
+          "begin": "(?<![a-zA-Z0-9_.])(@(?:munlain|salaman|ulang|ambil|mun))\\s*(\\()",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.directive.waja" },
+            "2": { "name": "punctuation.section.parens.begin.waja" }
+          },
+          "end": "\\)",
+          "endCaptures": {
+            "0": { "name": "punctuation.section.parens.end.waja" }
+          },
+          "patterns": [
+            { "include": "#waja-code" }
+          ]
+        },
+        {
+          "name": "keyword.control.directive.waja",
+          "match": "(?<![a-zA-Z0-9_.])@(?:lain|tuntung)\\b"
+        }
       ]
     },
     "html-comment": {
@@ -77,9 +100,9 @@
         "1": { "name": "punctuation.definition.tag.end.html" }
       },
       "patterns": [
-        { "include": "#template-raw" },
-        { "include": "#template-expr" },
-        { "include": "#template-block" },
+        { "include": "#blade-raw" },
+        { "include": "#blade-expr" },
+        { "include": "#blade-directive" },
         {
           "name": "entity.other.attribute-name.html",
           "match": "\\b[a-zA-Z_:][a-zA-Z0-9_.:-]*(?=\\s*=)"
@@ -89,9 +112,9 @@
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "include": "#template-raw" },
-            { "include": "#template-expr" },
-            { "include": "#template-block" }
+            { "include": "#blade-raw" },
+            { "include": "#blade-expr" },
+            { "include": "#blade-directive" }
           ]
         },
         {
@@ -99,19 +122,31 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "include": "#template-raw" },
-            { "include": "#template-expr" },
-            { "include": "#template-block" }
+            { "include": "#blade-raw" },
+            { "include": "#blade-expr" },
+            { "include": "#blade-directive" }
           ]
         }
       ]
     },
-    "waja-line-comment": {
-      "name": "comment.line.number-sign.waja",
-      "match": "^\\s*#.*$"
+    "waja-comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.waja",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.line.number-sign.waja",
+          "match": "^\\s*#.*$"
+        }
+      ]
     },
     "waja-code": {
       "patterns": [
+        {
+          "name": "comment.line.double-slash.waja",
+          "match": "//.*$"
+        },
         {
           "name": "comment.line.number-sign.waja",
           "match": "#.*$"
@@ -127,7 +162,7 @@
       "patterns": [
         {
           "name": "keyword.control.waja",
-          "match": "\\b(mun|munlain|lain|ulang|salaman|ampih|tarus|bulik|tuntung|cuba|tangkap|ambil)\\b"
+          "match": "\\b(mun|munlain|lain|ulang|salaman|ampih|tarus|bulik|ambil)\\b"
         },
         {
           "name": "storage.type.waja",
@@ -139,11 +174,15 @@
         },
         {
           "name": "support.function.builtin.waja",
-          "match": "\\b(padah|panjang|teks|angka|jenis|req_get|req_post|req_param|req_metode|req_jalur|db_sambung|db_cari|db_gawi|kirim_json|alihkan|kuki_simpan|kuki_baca|kuki_hapus|status_http|header_http|env)\\b"
+          "match": "\\b(padah|panjang|teks|angka|jenis|req_get|req_post|req_param|req_metode|req_jalur|db_sambung|db_cari|db_gawi|kirim_json|alihkan|kuki_simpan|kuki_baca|kuki_hapus|status_http|header_http|env|arah_get|arah_post|arah_put|arah_delete|arah_semua|skema_bikin|skema_hapus|kolom_id|kolom_teks|kolom_unik|kolom_teks_panjang|kolom_angka|kolom_desimal|kolom_logika|kolom_tanggal|kolom_relasi|kolom_waktu)\\b"
         },
         {
           "name": "entity.name.function.waja",
           "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()"
+        },
+        {
+          "name": "variable.other.property.waja",
+          "match": "(?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*"
         },
         {
           "name": "string.quoted.double.waja",

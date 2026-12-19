@@ -1,8 +1,79 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
 use crate::eval::Value;
+
+/// Membangun URL koneksi MySQL dari variabel `.env` (format ala Laravel: DB_HOST, DB_PORT, DB_DATABASE, DB_USERNAME, DB_PASSWORD).
+pub fn build_url_from_env(
+    env: &HashMap<String, String>,
+    include_db: bool,
+) -> Result<String, String> {
+    if let Some(url) = env.get("DB_URL") {
+        if !url.trim().is_empty() && !env.contains_key("DB_DATABASE") {
+            return Ok(url.clone());
+        }
+    }
+
+    let host = env
+        .get("DB_HOST")
+        .filter(|s| !s.is_empty())
+        .map(|s| s.as_str())
+        .unwrap_or("127.0.0.1");
+    let port = env
+        .get("DB_PORT")
+        .filter(|s| !s.is_empty())
+        .map(|s| s.as_str())
+        .unwrap_or("3306");
+    let user = env
+        .get("DB_USERNAME")
+        .filter(|s| !s.is_empty())
+        .map(|s| s.as_str())
+        .unwrap_or("root");
+    let pass = env.get("DB_PASSWORD").map(|s| s.as_str()).unwrap_or("");
+
+    if include_db {
+        let db = env
+            .get("DB_DATABASE")
+            .filter(|s| !s.is_empty())
+            .ok_or_else(|| {
+                "DB_DATABASE belum diisi di file .env. Contoh: DB_DATABASE=toko_banjar".to_string()
+            })?;
+        Ok(format!("mysql://{}:{}@{}:{}/{}", user, pass, host, port, db))
+    } else {
+        Ok(format!("mysql://{}:{}@{}:{}", user, pass, host, port))
+    }
+}
+
+/// Memastikan database di `DB_DATABASE` sudah ada (otomatis menjalankan CREATE DATABASE IF NOT EXISTS).
+pub fn ensure_database(env: &HashMap<String, String>) -> Result<String, String> {
+    let db_name = env
+        .get("DB_DATABASE")
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            "DB_DATABASE belum diisi di file .env. Contoh: DB_DATABASE=toko_banjar".to_string()
+        })?
+        .clone();
+
+    if !db_name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '_')
+    {
+        return Err(format!(
+            "Nama DB_DATABASE '{}' tidak valid. Gunakan huruf, angka, atau garis bawah '_'.",
+            db_name
+        ));
+    }
+
+    let server_url = build_url_from_env(env, false)?;
+    let mut conn = DbConn::connect(&server_url)?;
+    let sql = format!(
+        "CREATE DATABASE IF NOT EXISTS `{}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci",
+        db_name
+    );
+    conn.execute(&sql, &[])?;
+    Ok(db_name)
+}
 
 /// Driver MySQL murni Rust (0 dependensi luar!) memakai protokol MySQL v10.
 /// Mendukung MySQL 5.7/8.0 & MariaDB (Laragon, XAMPP, server Linux).

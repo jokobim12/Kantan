@@ -13,11 +13,11 @@ impl Parser {
 
     pub fn parse(&mut self) -> Result<Vec<Stmt>, String> {
         let mut stmts = Vec::new();
-        self.skip_newlines();
+        self.skip_separators();
 
         while !self.is_eof() {
             stmts.push(self.parse_stmt()?);
-            self.skip_newlines();
+            self.skip_separators();
         }
 
         Ok(stmts)
@@ -32,7 +32,14 @@ impl Parser {
             TokenKind::Bulik => self.parse_return(),
             TokenKind::Ambil => {
                 self.advance();
-                let path = self.parse_expr()?;
+                let path = if self.peek_kind() == &TokenKind::LParen {
+                    self.advance();
+                    let p = self.parse_expr()?;
+                    self.expect(&TokenKind::RParen, "Harus ada ')' penutup di perintah 'ambil'")?;
+                    p
+                } else {
+                    self.parse_expr()?
+                };
                 self.expect_stmt_end()?;
                 Ok(Stmt::Include(path))
             }
@@ -59,7 +66,6 @@ impl Parser {
                 })
             }
             TokenKind::Ident(_) => {
-                // Cek apakah ini assignment: `ngaran = nilai`
                 if self.peek_next_kind() == &TokenKind::Eq {
                     let name = self.expect_ident("Nama variabel diharapkan")?;
                     self.advance(); // lewati '='
@@ -84,43 +90,52 @@ impl Parser {
         }
     }
 
+    fn parse_block(&mut self, owner: &str) -> Result<Vec<Stmt>, String> {
+        self.skip_newlines();
+        self.expect(
+            &TokenKind::LBrace,
+            &format!("Harus ada '{{' pembuka blok '{}'", owner),
+        )?;
+        self.skip_separators();
+
+        let mut stmts = Vec::new();
+        while !self.is_eof() && self.peek_kind() != &TokenKind::RBrace {
+            stmts.push(self.parse_stmt()?);
+            self.skip_separators();
+        }
+
+        self.expect(
+            &TokenKind::RBrace,
+            &format!("Blok '{}' harus ditutup dengan '}}'", owner),
+        )?;
+        Ok(stmts)
+    }
+
     fn parse_if(&mut self) -> Result<Stmt, String> {
         self.advance(); // lewati 'mun'
         let cond = self.parse_expr()?;
-        self.expect(&TokenKind::Colon, "Harus ada ':' setelah kondisi 'mun'")?;
-        self.skip_newlines();
-
-        let then_body = self.parse_block_until(&[
-            TokenKind::Munlain,
-            TokenKind::Lain,
-            TokenKind::Tuntung,
-        ])?;
+        let then_body = self.parse_block("mun")?;
 
         let mut elifs = Vec::new();
-        while self.peek_kind() == &TokenKind::Munlain {
-            self.advance(); // lewati 'munlain'
-            let elif_cond = self.parse_expr()?;
-            self.expect(&TokenKind::Colon, "Harus ada ':' setelah kondisi 'munlain'")?;
+        loop {
             self.skip_newlines();
-            let elif_body = self.parse_block_until(&[
-                TokenKind::Munlain,
-                TokenKind::Lain,
-                TokenKind::Tuntung,
-            ])?;
-            elifs.push((elif_cond, elif_body));
+            if self.peek_kind() == &TokenKind::Munlain {
+                self.advance();
+                let elif_cond = self.parse_expr()?;
+                let elif_body = self.parse_block("munlain")?;
+                elifs.push((elif_cond, elif_body));
+            } else {
+                break;
+            }
         }
 
+        self.skip_newlines();
         let else_body = if self.peek_kind() == &TokenKind::Lain {
-            self.advance(); // lewati 'lain'
-            self.expect(&TokenKind::Colon, "Harus ada ':' setelah 'lain'")?;
-            self.skip_newlines();
-            Some(self.parse_block_until(&[TokenKind::Tuntung])?)
+            self.advance();
+            Some(self.parse_block("lain")?)
         } else {
             None
         };
-
-        self.expect(&TokenKind::Tuntung, "Blok 'mun' harus ditutup dengan 'tuntung'")?;
-        self.expect_stmt_end()?;
 
         Ok(Stmt::If {
             cond,
@@ -133,34 +148,28 @@ impl Parser {
     fn parse_while(&mut self) -> Result<Stmt, String> {
         self.advance(); // lewati 'salaman'
         let cond = self.parse_expr()?;
-        self.expect(&TokenKind::Colon, "Harus ada ':' setelah kondisi 'salaman'")?;
-        self.skip_newlines();
-
-        let body = self.parse_block_until(&[TokenKind::Tuntung])?;
-        self.expect(
-            &TokenKind::Tuntung,
-            "Blok 'salaman' harus ditutup dengan 'tuntung'",
-        )?;
-        self.expect_stmt_end()?;
-
+        let body = self.parse_block("salaman")?;
         Ok(Stmt::While { cond, body })
     }
 
     fn parse_for(&mut self) -> Result<Stmt, String> {
         self.advance(); // lewati 'ulang'
+        let has_paren = if self.peek_kind() == &TokenKind::LParen {
+            self.advance();
+            true
+        } else {
+            false
+        };
+
         let var = self.expect_ident("Nama variabel loop diharapkan setelah 'ulang'")?;
         self.expect(&TokenKind::Di, "Harus ada 'di' setelah variabel 'ulang'")?;
         let iter = self.parse_expr()?;
-        self.expect(&TokenKind::Colon, "Harus ada ':' setelah ekspresi 'ulang'")?;
-        self.skip_newlines();
 
-        let body = self.parse_block_until(&[TokenKind::Tuntung])?;
-        self.expect(
-            &TokenKind::Tuntung,
-            "Blok 'ulang' harus ditutup dengan 'tuntung'",
-        )?;
-        self.expect_stmt_end()?;
+        if has_paren {
+            self.expect(&TokenKind::RParen, "Harus ada ')' penutup di perintah 'ulang'")?;
+        }
 
+        let body = self.parse_block("ulang")?;
         Ok(Stmt::ForIn { var, iter, body })
     }
 
@@ -182,15 +191,7 @@ impl Parser {
         }
 
         self.expect(&TokenKind::RParen, "Harus ada ')' penutup parameter fungsi")?;
-        self.expect(&TokenKind::Colon, "Harus ada ':' setelah deklarasi fungsi")?;
-        self.skip_newlines();
-
-        let body = self.parse_block_until(&[TokenKind::Tuntung])?;
-        self.expect(
-            &TokenKind::Tuntung,
-            "Blok 'gawi' harus ditutup dengan 'tuntung'",
-        )?;
-        self.expect_stmt_end()?;
+        let body = self.parse_block("gawi")?;
 
         Ok(Stmt::FnDef { name, params, body })
     }
@@ -199,7 +200,7 @@ impl Parser {
         self.advance(); // lewati 'bulik'
         if matches!(
             self.peek_kind(),
-            TokenKind::Newline | TokenKind::Eof | TokenKind::Tuntung
+            TokenKind::Newline | TokenKind::Semicolon | TokenKind::Eof | TokenKind::RBrace
         ) {
             self.expect_stmt_end()?;
             Ok(Stmt::Return(None))
@@ -208,18 +209,6 @@ impl Parser {
             self.expect_stmt_end()?;
             Ok(Stmt::Return(Some(expr)))
         }
-    }
-
-    fn parse_block_until(&mut self, stop_tokens: &[TokenKind]) -> Result<Vec<Stmt>, String> {
-        let mut stmts = Vec::new();
-        self.skip_newlines();
-
-        while !self.is_eof() && !stop_tokens.contains(self.peek_kind()) {
-            stmts.push(self.parse_stmt()?);
-            self.skip_newlines();
-        }
-
-        Ok(stmts)
     }
 
     // === Ekspresi (urutan prioritas operator) ===
@@ -373,14 +362,27 @@ impl Parser {
     fn parse_postfix(&mut self) -> Result<Expr, String> {
         let mut expr = self.parse_primary()?;
 
-        while self.peek_kind() == &TokenKind::LBracket {
-            self.advance();
-            let index = self.parse_expr()?;
-            self.expect(&TokenKind::RBracket, "Harus ada ']' penutup indeks")?;
-            expr = Expr::Index {
-                target: Box::new(expr),
-                index: Box::new(index),
-            };
+        loop {
+            match self.peek_kind() {
+                TokenKind::LBracket => {
+                    self.advance();
+                    let index = self.parse_expr()?;
+                    self.expect(&TokenKind::RBracket, "Harus ada ']' penutup indeks")?;
+                    expr = Expr::Index {
+                        target: Box::new(expr),
+                        index: Box::new(index),
+                    };
+                }
+                TokenKind::Dot => {
+                    self.advance();
+                    let field = self.expect_ident("Nama properti diharapkan setelah tanda titik '.'")?;
+                    expr = Expr::Index {
+                        target: Box::new(expr),
+                        index: Box::new(Expr::Str(field)),
+                    };
+                }
+                _ => break,
+            }
         }
 
         Ok(expr)
@@ -497,7 +499,7 @@ impl Parser {
                 Ok(Expr::Map(entries))
             }
             TokenKind::Lain => Err(format!(
-                "[Baris {}] Kata kunci 'lain' tidak memiliki pasangan 'mun' sebelumnya (kemungkinan lupa menulis '{{% mun ...: %}}' di atasnya).",
+                "[Baris {}] Kata kunci 'lain' tidak memiliki pasangan 'mun' sebelumnya.",
                 tok.line
             )),
             TokenKind::Munlain => Err(format!(
@@ -505,7 +507,11 @@ impl Parser {
                 tok.line
             )),
             TokenKind::Tuntung => Err(format!(
-                "[Baris {}] Kata kunci 'tuntung' berlebih atau tidak memiliki blok pembuka ('mun', 'ulang', 'salaman', atau 'gawi').",
+                "[Baris {}] Di dalam blok kode gunakan '}}' untuk menutup blok, atau '@tuntung' di template HTML.",
+                tok.line
+            )),
+            TokenKind::RBrace => Err(format!(
+                "[Baris {}] Ditemukan '}}' atau '@tuntung' berlebih tanpa blok pembuka sebelumnya.",
                 tok.line
             )),
             _ => Err(format!(
@@ -552,6 +558,12 @@ impl Parser {
         }
     }
 
+    fn skip_separators(&mut self) {
+        while matches!(self.peek_kind(), TokenKind::Newline | TokenKind::Semicolon) {
+            self.advance();
+        }
+    }
+
     fn expect(&mut self, expected: &TokenKind, msg: &str) -> Result<(), String> {
         if self.peek_kind() == expected {
             self.advance();
@@ -580,11 +592,11 @@ impl Parser {
 
     fn expect_stmt_end(&mut self) -> Result<(), String> {
         match self.peek_kind() {
-            TokenKind::Newline => {
+            TokenKind::Newline | TokenKind::Semicolon => {
                 self.advance();
                 Ok(())
             }
-            TokenKind::Eof | TokenKind::Tuntung | TokenKind::Lain | TokenKind::Munlain => Ok(()),
+            TokenKind::Eof | TokenKind::RBrace => Ok(()),
             other => Err(format!(
                 "[Baris {}] Akhir baris diharapkan, tetapi ditemukan {:?}",
                 self.peek().line,

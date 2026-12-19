@@ -1,7 +1,7 @@
 const vscode = require('vscode');
 
 /**
- * Pemeriksa sintaks real-time untuk file Waja (.wj).
+ * Pemeriksa sintaks real-time untuk file Waja (.wj) gaya Laravel Blade & kurung kurawal { }.
  * Menampilkan garis merah (squiggly line) langsung di baris kode yang error.
  */
 function activate(context) {
@@ -9,7 +9,7 @@ function activate(context) {
   context.subscriptions.push(diagnostics);
 
   const checkDoc = (doc) => {
-    if (!doc || doc.languageId !== 'waja') return;
+    if (!doc || (doc.languageId !== 'waja' && doc.languageId !== 'waja-vista')) return;
     diagnostics.set(doc.uri, lintWaja(doc));
   };
 
@@ -28,42 +28,41 @@ function activate(context) {
 function lintWaja(doc) {
   const text = doc.getText();
   const issues = [];
-  const isTemplate = /\{[%#{]|<[a-zA-Z!]/.test(text);
+  const isTemplate = doc.languageId === 'waja-vista' || doc.fileName.endsWith('.vista.wj');
 
   const addError = (startOffset, endOffset, message) => {
     const start = doc.positionAt(Math.max(0, startOffset));
     const end = doc.positionAt(Math.max(startOffset + 1, endOffset));
-    issues.push(new vscode.Diagnostic(new vscode.Range(start, end), message, vscode.DiagnosticSeverity.Error));
+    issues.push(
+      new vscode.Diagnostic(new vscode.Range(start, end), message, vscode.DiagnosticSeverity.Error)
+    );
   };
 
-  const wajaSegments = [];
-
   if (isTemplate) {
+    const stack = [];
     let i = 0;
+
     while (i < text.length) {
-      // Tag komentar {# ... #}
-      if (text.startsWith('{#', i)) {
-        const end = text.indexOf('#}', i + 2);
+      if (text.startsWith('{{--', i)) {
+        const end = text.indexOf('--}}', i + 4);
         if (end === -1) {
-          addError(i, i + 2, "Tag komentar '{#' tidak ditutup dengan '#}'.");
+          addError(i, i + 4, "Tag komentar '{{--' tidak ditutup dengan '--}}'.");
           break;
         }
-        i = end + 2;
+        i = end + 4;
         continue;
       }
 
-      // Tag raw {{{ ... }}}
-      if (text.startsWith('{{{', i)) {
-        const end = text.indexOf('}}}', i + 3);
+      if (text.startsWith('{!!', i)) {
+        const end = text.indexOf('!!}', i + 3);
         if (end === -1) {
-          addError(i, i + 3, "Tag '{{{' tidak ditutup dengan '}}}'.");
+          addError(i, i + 3, "Tag '{!!' tidak ditutup dengan '!!}'.");
           break;
         }
         i = end + 3;
         continue;
       }
 
-      // Tag ekspresi {{ ... }}
       if (text.startsWith('{{', i)) {
         const end = text.indexOf('}}', i + 2);
         if (end === -1) {
@@ -74,93 +73,122 @@ function lintWaja(doc) {
         continue;
       }
 
-      // Tag logika {% ... %}
-      if (text.startsWith('{%', i)) {
-        const end = text.indexOf('%}', i + 2);
-        if (end === -1) {
-          addError(i, i + 2, "Tag '{%' tidak ditutup dengan '%}'.");
-          break;
-        }
-        wajaSegments.push({ code: text.slice(i + 2, end), offset: i + 2 });
-        i = end + 2;
-        continue;
-      }
-
-      // Deteksi penutup '%}' tanpa pembuka '{%'
-      if (text.startsWith('%}', i)) {
-        const lineStart = text.lastIndexOf('\n', i) + 1;
-        addError(lineStart, i + 2, "Ditemukan penutup '%}' tanpa pembuka '{%' sebelumnya. Lupa menulis '{%'?");
-        i += 2;
-        continue;
-      }
-
-      // Deteksi penutup '}}' tanpa pembuka '{{'
       if (text.startsWith('}}', i)) {
-        const lineStart = text.lastIndexOf('\n', i) + 1;
-        addError(lineStart, i + 2, "Ditemukan penutup '}}' tanpa pembuka '{{' sebelumnya. Lupa menulis '{{'?");
+        addError(i, i + 2, "Ditemukan penutup '}}' tanpa pembuka '{{' sebelumnya.");
         i += 2;
         continue;
+      }
+
+      if (text.startsWith('!!}', i)) {
+        addError(i, i + 3, "Ditemukan penutup '!!}' tanpa pembuka '{!!' sebelumnya.");
+        i += 3;
+        continue;
+      }
+
+      if (text[i] === '@') {
+        const m = text.slice(i + 1).match(/^(munlain|salaman|tuntung|ulang|ambil|waja|lain|mun)(?![a-zA-Z0-9_.])/);
+        if (m) {
+          const kw = m[1];
+          const endKw = i + 1 + kw.length;
+
+          if (kw === 'waja') {
+            const closeIdx = text.indexOf('@tuntung', endKw);
+            if (closeIdx === -1) {
+              addError(i, endKw, "Blok '@waja' belum ditutup dengan '@tuntung'.");
+              break;
+            }
+            checkBraces(text.slice(endKw, closeIdx), endKw, addError);
+            i = closeIdx + '@tuntung'.length;
+            continue;
+          }
+
+          if (kw === 'mun' || kw === 'ulang' || kw === 'salaman') {
+            if (!/^\s*\(/.test(text.slice(endKw))) {
+              addError(i, endKw, `Directive '@${kw}' harus diikuti tanda kurung '(...)'.`);
+            }
+            stack.push({ kw, start: i, end: endKw });
+          } else if (kw === 'ambil') {
+            if (!/^\s*\(/.test(text.slice(endKw))) {
+              addError(i, endKw, "Directive '@ambil' harus diikuti tanda kurung, contoh: @ambil(\"komponen/navbar.wj\").");
+            }
+          } else if (kw === 'munlain' || kw === 'lain') {
+            if (stack.length === 0 || stack[stack.length - 1].kw !== 'mun') {
+              addError(i, endKw, `Directive '@${kw}' tidak memiliki pasangan '@mun' sebelumnya.`);
+            }
+            if (kw === 'munlain' && !/^\s*\(/.test(text.slice(endKw))) {
+              addError(i, endKw, "Directive '@munlain' harus diikuti tanda kurung '(...)'.");
+            }
+          } else if (kw === 'tuntung') {
+            if (stack.length === 0) {
+              addError(i, endKw, "Directive '@tuntung' berlebih (tidak ada blok pembuka sebelumnya).");
+            } else {
+              stack.pop();
+            }
+          }
+
+          i = endKw;
+          continue;
+        }
       }
 
       i++;
     }
-  } else {
-    wajaSegments.push({ code: text, offset: 0 });
-  }
 
-  // Periksa struktur blok Waja (mun / ulang / salaman / gawi ... tuntung)
-  const blockStack = [];
-
-  for (const seg of wajaSegments) {
-    const lines = seg.code.split('\n');
-    let relOffset = 0;
-
-    for (const rawLine of lines) {
-      const noComment = rawLine.replace(/#.*$/, '');
-      const trimmed = noComment.trim();
-      const leading = rawLine.length - rawLine.trimStart().length;
-      const absStart = seg.offset + relOffset + leading;
-      const absEnd = absStart + Math.max(1, trimmed.length);
-
-      if (trimmed.length > 0) {
-        if (/^(mun|ulang|salaman|gawi)\b/.test(trimmed)) {
-          const kw = trimmed.match(/^(mun|ulang|salaman|gawi)\b/)[1];
-          if (!trimmed.endsWith(':')) {
-            addError(absStart, absEnd, `Baris '${kw}' harus diakhiri dengan tanda titik dua ':'.`);
-          }
-          blockStack.push({ kw, start: absStart, end: absEnd });
-        } else if (/^munlain\b/.test(trimmed)) {
-          if (blockStack.length === 0 || blockStack[blockStack.length - 1].kw !== 'mun') {
-            addError(absStart, absEnd, "Kata kunci 'munlain' tidak memiliki pasangan 'mun' sebelumnya.");
-          }
-          if (!trimmed.endsWith(':')) {
-            addError(absStart, absEnd, "Baris 'munlain' harus diakhiri dengan tanda titik dua ':'.");
-          }
-        } else if (/^lain\b/.test(trimmed)) {
-          if (blockStack.length === 0 || blockStack[blockStack.length - 1].kw !== 'mun') {
-            addError(absStart, absEnd, "Kata kunci 'lain' tidak memiliki pasangan 'mun' sebelumnya.");
-          }
-          if (!trimmed.endsWith(':')) {
-            addError(absStart, absEnd, "Kata kunci 'lain' harus diikuti tanda titik dua ':' (tulis 'lain:').");
-          }
-        } else if (/^tuntung\b/.test(trimmed)) {
-          if (blockStack.length === 0) {
-            addError(absStart, absEnd, "Kata kunci 'tuntung' berlebih (tidak ada blok pembuka sebelumnya).");
-          } else {
-            blockStack.pop();
-          }
-        }
-      }
-
-      relOffset += rawLine.length + 1;
+    for (const unclosed of stack) {
+      addError(unclosed.start, unclosed.end, `Blok '@${unclosed.kw}' belum ditutup dengan '@tuntung'.`);
     }
-  }
-
-  for (const unclosed of blockStack) {
-    addError(unclosed.start, unclosed.end, `Blok '${unclosed.kw}' belum ditutup dengan 'tuntung'.`);
+  } else {
+    checkBraces(text, 0, addError);
   }
 
   return issues;
+}
+
+function checkBraces(code, baseOffset, addError) {
+  const stack = [];
+  let inSingle = false;
+  let inDouble = false;
+  let inLineComment = false;
+  let prevBs = false;
+
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    if (inLineComment) {
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+    if (!inSingle && !inDouble) {
+      if (ch === '/' && code[i + 1] === '/') {
+        inLineComment = true;
+        i++;
+        continue;
+      }
+      if (ch === '#') {
+        inLineComment = true;
+        continue;
+      }
+    }
+    if (ch === '\'' && !inDouble && !prevBs) {
+      inSingle = !inSingle;
+    } else if (ch === '"' && !inSingle && !prevBs) {
+      inDouble = !inDouble;
+    } else if (!inSingle && !inDouble) {
+      if (ch === '{') {
+        stack.push(baseOffset + i);
+      } else if (ch === '}') {
+        if (stack.length === 0) {
+          addError(baseOffset + i, baseOffset + i + 1, "Tanda '}' berlebih tanpa '{' pembuka sebelumnya.");
+        } else {
+          stack.pop();
+        }
+      }
+    }
+    prevBs = ch === '\\' && !prevBs;
+  }
+
+  for (const pos of stack) {
+    addError(pos, pos + 1, "Tanda '{' belum ditutup dengan '}'.");
+  }
 }
 
 function deactivate() {}

@@ -1,0 +1,78 @@
+// ============================================================
+// Contoh Backend REST API Murni Waja (0% HTML / 0% Tailwind)
+// Cocok didaftarkan di arah/web.wj:
+//   arah_semua("/api/produk", "api/produk.wj")
+// ============================================================
+
+db_sambung(env("DB_URL", "mysql://root:@127.0.0.1:3306/waja_toko"))
+
+// Fungsi validasi input produk
+gawi validasi_produk(nama, harga) {
+    mun (panjang(nama) < 3) {
+        bulik "Nama produk minimal 3 karakter."
+    }
+    mun (harga <= 0) {
+        bulik "Harga produk harus lebih dari 0."
+    }
+    bulik puang
+}
+
+metode = req_metode()
+
+// GET /api/produk -> Ambil semua data atau filter berdasarkan ?cari=...
+mun (metode == "GET") {
+    cari = req_get("cari", "")
+
+    mun (panjang(cari) > 0) {
+        pola = "%" + cari + "%"
+        hasil = db_cari("SELECT id, nama, harga FROM produk WHERE nama LIKE ? ORDER BY id DESC", [pola])
+    } lain {
+        hasil = db_cari("SELECT id, nama, harga FROM produk ORDER BY id DESC")
+    }
+
+    kirim_json({
+        "status": "ok",
+        "jumlah": panjang(hasil),
+        "data": hasil
+    }, 200)
+}
+
+// POST /api/produk -> Validasi & simpan produk baru ke MySQL
+mun (metode == "POST") {
+    nama = req_post("nama", "")
+    harga_teks = req_post("harga", "0")
+    harga = angka(harga_teks)
+
+    err = validasi_produk(nama, harga)
+    mun (err != puang) {
+        kirim_json({
+            "status": "gagal",
+            "pesan": err
+        }, 400)
+    }
+
+    baris = db_gawi("INSERT INTO produk (nama, harga) VALUES (?, ?)", [nama, harga])
+    kirim_json({
+        "status": "ok",
+        "pesan": "Produk berhasil disimpan.",
+        "baris_terpengaruh": baris
+    }, 201)
+}
+
+// DELETE /api/produk?id=5 -> Hapus produk berdasarkan ID
+mun (metode == "DELETE") {
+    id = req_get("id", "")
+    mun (panjang(id) == 0) {
+        kirim_json({"status": "gagal", "pesan": "Parameter ?id wajib diisi."}, 400)
+    }
+
+    baris = db_gawi("DELETE FROM produk WHERE id = ?", [angka(id)])
+    mun (baris == 0) {
+        kirim_json({"status": "gagal", "pesan": "Produk tidak ditemukan."}, 404)
+    }
+
+    kirim_json({"status": "ok", "pesan": "Produk berhasil dihapus."}, 200)
+}
+
+// Metode HTTP lain tidak diizinkan
+kirim_json({"status": "gagal", "pesan": "Metode " + metode + " tidak didukung."}, 405)

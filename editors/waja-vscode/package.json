@@ -7,7 +7,8 @@
   "icon": "icons/waja-mascot.png",
   "main": "./extension.js",
   "activationEvents": [
-    "onLanguage:waja"
+    "onLanguage:waja",
+    "onLanguage:waja-vista"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -24,6 +25,21 @@
   "contributes": {
     "languages": [
       {
+        "id": "waja-vista",
+        "aliases": [
+          "Waja Vista",
+          "vista"
+        ],
+        "extensions": [
+          ".vista.wj"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/waja-wordmark.svg",
+          "dark": "./icons/waja-wordmark.svg"
+        }
+      },
+      {
         "id": "waja",
         "aliases": [
           "Waja",
@@ -34,12 +50,17 @@
         ],
         "configuration": "./language-configuration.json",
         "icon": {
-          "light": "./icons/waja-wordmark.svg",
-          "dark": "./icons/waja-wordmark.svg"
+          "light": "./icons/waja-mascot.png",
+          "dark": "./icons/waja-mascot.png"
         }
       }
     ],
     "grammars": [
+      {
+        "language": "waja-vista",
+        "scopeName": "source.waja",
+        "path": "./syntaxes/waja.tmLanguage.json"
+      },
       {
         "language": "waja",
         "scopeName": "source.waja",

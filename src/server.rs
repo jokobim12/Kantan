@@ -5,7 +5,10 @@ use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
 use std::thread;
 
-use crate::eval::Interpreter;
+use crate::diag;
+use crate::eval::{Interpreter, RouteEntry};
+use crate::lexer::Lexer;
+use crate::parser::Parser;
 use crate::scaffold;
 use crate::template;
 
@@ -22,7 +25,7 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
         .unwrap_or(1010);
-    let is_framework = root.join("halaman").is_dir();
+    let is_framework = root.join("halaman").is_dir() || root.join("arah").join("web.wj").is_file();
 
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr)
@@ -31,7 +34,9 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     println!("==========================================");
     println!("  Waja Web Server sudah jalan!");
     println!("  Alamat : http://localhost:{}", port);
-    if is_framework {
+    if root.join("arah").join("web.wj").is_file() {
+        println!("  Mode   : Waja Framework (arah/web.wj)");
+    } else if is_framework {
         println!("  Mode   : Waja Framework (halaman/, komponen/, api/, publik/)");
     } else {
         println!("  Folder : {}", root_dir);
@@ -124,16 +129,51 @@ fn handle_connection(
 
     println!("[{}] {}", method, raw_target);
 
-    // Cari file yang sesuai di dalam folder root (termasuk dynamic route [id].wj)
-    let (target_file, route_params) = match resolve_file(root, &path_str, is_framework) {
-        Some(res) => res,
-        None => {
-            let html = error_page(
-                "404 - Halaman Tidak Ditemukan",
-                &format!("Jalur '{}' tidak ditemukan di dalam proyek.", path_str),
-            );
-            send_response(&mut stream, "404 Not Found", "text/html; charset=utf-8", html.as_bytes());
-            return;
+    // Cek apakah proyek memakai routing eksplisit ala Laravel: arah/web.wj
+    let mut middleware_file: Option<PathBuf> = None;
+    let route_file = root.join("arah").join("web.wj");
+    let (target_file, route_params) = if route_file.is_file() {
+        match resolve_from_arah(&route_file, root, &method, &path_str, &env_vars) {
+            Ok(Some((file, params, mw))) => {
+                middleware_file = mw;
+                (file, params)
+            }
+            Ok(None) => {
+                // Jika tidak cocok di arah/web.wj, cek aset statis di publik/
+                if let Some(static_file) = resolve_static_publik(root, &path_str) {
+                    (static_file, HashMap::new())
+                } else {
+                    let html = error_page(
+                        "404 - Halaman Tidak Ditemukan",
+                        &format!("Arah [{}] '{}' belum didaftarkan di arah/web.wj.", method, path_str),
+                    );
+                    send_response(&mut stream, "404 Not Found", "text/html; charset=utf-8", html.as_bytes());
+                    return;
+                }
+            }
+            Err(err) => {
+                eprintln!("Error di arah/web.wj:\n{}", err);
+                let html = error_page("Error di arah/web.wj", &err);
+                send_response(
+                    &mut stream,
+                    "500 Internal Server Error",
+                    "text/html; charset=utf-8",
+                    html.as_bytes(),
+                );
+                return;
+            }
+        }
+    } else {
+        match resolve_file(root, &path_str, is_framework) {
+            Some(res) => res,
+            None => {
+                let html = error_page(
+                    "404 - Halaman Tidak Ditemukan",
+                    &format!("Jalur '{}' tidak ditemukan di dalam proyek.", path_str),
+                );
+                send_response(&mut stream, "404 Not Found", "text/html; charset=utf-8", html.as_bytes());
+                return;
+            }
         }
     };
 
@@ -169,8 +209,63 @@ fn handle_connection(
             cookies,
         );
 
+        // Jalankan middleware terlebih dahulu jika terdaftar di arah/web.wj
+        if let Some(mw_path) = middleware_file {
+            match fs::read_to_string(&mw_path) {
+                Ok(mw_src) => {
+                    let mw_label = mw_path.display().to_string();
+                    let mw_res = if template::is_vista_file(&mw_label) {
+                        template::run_template(&mw_label, &mw_src, &mut interpreter)
+                    } else {
+                        run_pure_waja(&mw_label, &mw_src, &mut interpreter)
+                    };
+                    if let Err(err) = mw_res {
+                        eprintln!("Error middleware di {}:\n{}", mw_label, err);
+                        let html = error_page("Error di Middleware Waja", &err);
+                        send_response(
+                            &mut stream,
+                            "500 Internal Server Error",
+                            "text/html; charset=utf-8",
+                            html.as_bytes(),
+                        );
+                        return;
+                    }
+                    if interpreter.is_halted() {
+                        let resp = interpreter.take_response();
+                        let status_line = status_text(resp.status);
+                        send_response_with_headers(
+                            &mut stream,
+                            status_line,
+                            &resp.content_type,
+                            &resp.headers,
+                            resp.body.as_bytes(),
+                        );
+                        return;
+                    }
+                }
+                Err(e) => {
+                    let html = error_page(
+                        "500 - Middleware Tidak Ditemukan",
+                        &format!("Gagal membaca middleware '{}': {}", mw_path.display(), e),
+                    );
+                    send_response(
+                        &mut stream,
+                        "500 Internal Server Error",
+                        "text/html; charset=utf-8",
+                        html.as_bytes(),
+                    );
+                    return;
+                }
+            }
+        }
+
         let file_label = target_file.display().to_string();
-        match template::run_template(&file_label, &source, &mut interpreter) {
+        let exec_res = if template::is_vista_file(&file_label) {
+            template::run_template(&file_label, &source, &mut interpreter)
+        } else {
+            run_pure_waja(&file_label, &source, &mut interpreter)
+        };
+        match exec_res {
             Ok(()) => {
                 let resp = interpreter.take_response();
                 let status_line = status_text(resp.status);
@@ -211,6 +306,105 @@ fn handle_connection(
             }
         }
     }
+}
+
+fn run_pure_waja(
+    file_label: &str,
+    source: &str,
+    interpreter: &mut Interpreter,
+) -> Result<(), String> {
+    let mut lexer = Lexer::new(source);
+    let tokens = lexer
+        .tokenize()
+        .map_err(|e| diag::format_error(file_label, source, &e, None))?;
+    let mut parser = Parser::new(tokens);
+    let stmts = parser
+        .parse()
+        .map_err(|e| diag::format_error(file_label, source, &e, None))?;
+    interpreter
+        .eval_program(&stmts)
+        .map_err(|e| diag::format_error(file_label, source, &e, None))?;
+    Ok(())
+}
+
+fn resolve_from_arah(
+    route_file: &Path,
+    root: &Path,
+    method: &str,
+    url_path: &str,
+    env_vars: &HashMap<String, String>,
+) -> Result<Option<(PathBuf, HashMap<String, String>, Option<PathBuf>)>, String> {
+    let src = fs::read_to_string(route_file)
+        .map_err(|e| format!("Gagal membaca arah/web.wj: {}", e))?;
+    let label = route_file.display().to_string();
+
+    let mut interp = Interpreter::new();
+    interp.set_context(root.to_path_buf(), Some(root.to_path_buf()), false);
+    interp.set_env(env_vars.clone());
+    run_pure_waja(&label, &src, &mut interp)?;
+
+    let routes: Vec<RouteEntry> = interp.take_routes();
+    for route in routes {
+        if route.method != "ANY" && !route.method.eq_ignore_ascii_case(method) {
+            continue;
+        }
+        if let Some(params) = match_route_pattern(&route.pattern, url_path) {
+            let target = root.join(route.target.trim_start_matches('/'));
+            if !target.is_file() {
+                return Err(format!(
+                    "File target '{}' yang didaftarkan untuk '{}' di arah/web.wj tidak ditemukan.",
+                    route.target, route.pattern
+                ));
+            }
+            let mw = route
+                .middleware
+                .map(|m| root.join(m.trim_start_matches('/')));
+            return Ok(Some((target, params, mw)));
+        }
+    }
+
+    Ok(None)
+}
+
+fn match_route_pattern(pattern: &str, url_path: &str) -> Option<HashMap<String, String>> {
+    let pat_segs: Vec<&str> = pattern.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
+    let url_segs: Vec<&str> = url_path.trim_matches('/').split('/').filter(|s| !s.is_empty()).collect();
+
+    if pat_segs.len() != url_segs.len() {
+        return None;
+    }
+
+    let mut params = HashMap::new();
+    for (p, u) in pat_segs.iter().zip(url_segs.iter()) {
+        if p.starts_with('{') && p.ends_with('}') && p.len() > 2 {
+            let key = &p[1..p.len() - 1];
+            params.insert(key.to_string(), (*u).to_string());
+        } else if p != u {
+            return None;
+        }
+    }
+
+    Some(params)
+}
+
+fn resolve_static_publik(root: &Path, url_path: &str) -> Option<PathBuf> {
+    let trimmed = url_path.trim_start_matches('/');
+    let mut clean = PathBuf::new();
+    for comp in Path::new(trimmed).components() {
+        match comp {
+            Component::Normal(seg) => clean.push(seg),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => return None,
+        }
+    }
+    if clean.as_os_str().is_empty() {
+        return None;
+    }
+    let static_file = root.join("publik").join(&clean);
+    if static_file.is_file() {
+        return Some(static_file);
+    }
+    None
 }
 
 fn resolve_file(
@@ -257,13 +451,11 @@ fn resolve_file(
 
 fn resolve_in_dir(base: &Path, clean: &Path) -> Option<(PathBuf, HashMap<String, String>)> {
     if clean.as_os_str().is_empty() {
-        let index_wj = base.join("index.wj");
-        if index_wj.is_file() {
-            return Some((index_wj, HashMap::new()));
-        }
-        let index_html = base.join("index.html");
-        if index_html.is_file() {
-            return Some((index_html, HashMap::new()));
+        for candidate in &["index.vista.wj", "index.wj", "index.html"] {
+            let p = base.join(candidate);
+            if p.is_file() {
+                return Some((p, HashMap::new()));
+            }
         }
         return None;
     }
@@ -273,16 +465,22 @@ fn resolve_in_dir(base: &Path, clean: &Path) -> Option<(PathBuf, HashMap<String,
         return Some((direct, HashMap::new()));
     }
 
-    // Dukung URL bersih: /tentang -> tentang.wj
+    // Dukung URL bersih: /tentang -> tentang.vista.wj atau tentang.wj
+    let with_vista = base.join(format!("{}.vista.wj", clean.to_string_lossy()));
+    if with_vista.is_file() {
+        return Some((with_vista, HashMap::new()));
+    }
     let with_wj = base.join(format!("{}.wj", clean.to_string_lossy()));
     if with_wj.is_file() {
         return Some((with_wj, HashMap::new()));
     }
 
-    // Dukung folder: /produk -> produk/index.wj
-    let dir_index = direct.join("index.wj");
-    if dir_index.is_file() {
-        return Some((dir_index, HashMap::new()));
+    // Dukung folder: /produk -> produk/index.vista.wj atau produk/index.wj
+    for candidate in &["index.vista.wj", "index.wj"] {
+        let dir_index = direct.join(candidate);
+        if dir_index.is_file() {
+            return Some((dir_index, HashMap::new()));
+        }
     }
 
     // Dukung Dynamic Routing: misal /produk/42 -> produk/[id].wj

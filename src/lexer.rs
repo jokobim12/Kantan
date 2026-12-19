@@ -50,8 +50,18 @@ impl Lexer {
                     self.advance();
                 }
                 '/' => {
-                    tokens.push(Token::new(TokenKind::Slash, self.line));
-                    self.advance();
+                    if self.peek_next() == Some('/') {
+                        // Komentar satu baris ala PHP/JS: // ...
+                        while let Some(c) = self.peek() {
+                            if c == '\n' {
+                                break;
+                            }
+                            self.advance();
+                        }
+                    } else {
+                        tokens.push(Token::new(TokenKind::Slash, self.line));
+                        self.advance();
+                    }
                 }
                 '%' => {
                     tokens.push(Token::new(TokenKind::Percent, self.line));
@@ -59,6 +69,10 @@ impl Lexer {
                 }
                 ':' => {
                     tokens.push(Token::new(TokenKind::Colon, self.line));
+                    self.advance();
+                }
+                ';' => {
+                    tokens.push(Token::new(TokenKind::Semicolon, self.line));
                     self.advance();
                 }
                 ',' => {
@@ -134,10 +148,7 @@ impl Lexer {
                         self.advance();
                         tokens.push(Token::new(TokenKind::DotDot, self.line));
                     } else {
-                        return Err(format!(
-                            "[Baris {}] Titik tunggal '.' belum didukung. Gunakan '..' untuk rentang angka.",
-                            self.line
-                        ));
+                        tokens.push(Token::new(TokenKind::Dot, self.line));
                     }
                 }
                 '"' | '\'' => {

@@ -1,0 +1,124 @@
+// ============================================================
+// Contoh Backend Logika Murni Waja: Sistem Kasir & Stok Wadai
+// Jalankan: waja contoh/kasir.wj
+// ============================================================
+
+tatap NAMA_TOKO = "Wadai Banjar Sejahtera"
+tatap PAJAK_PERSEN = 10
+tatap MIN_DISKON = 60000
+tatap DISKON_PERSEN = 15
+
+// Data katalog produk (Daftar Objek)
+katalog = [
+    {"kode": "W01", "nama": "Bingka Kentang", "harga": 25000, "stok": 10},
+    {"kode": "W02", "nama": "Amparan Tatak",  "harga": 20000, "stok": 5},
+    {"kode": "W03", "nama": "Sari Muka",      "harga": 18000, "stok": 8},
+    {"kode": "W04", "nama": "Kue Lam",        "harga": 35000, "stok": 2},
+    {"kode": "W05", "nama": "Ipau Banjar",    "harga": 30000, "stok": 0}
+]
+
+// Mencari produk berdasarkan kode (mengembalikan objek atau puang)
+gawi cari_produk(daftar, kode_cari) {
+    ulang (item di daftar) {
+        mun (item.kode == kode_cari) {
+            bulik item
+        }
+    }
+    bulik puang
+}
+
+// Menghitung kategori pelanggan berdasarkan total belanja
+gawi tingkat_member(total) {
+    mun (total >= 150000) {
+        bulik "Intan (VIP)"
+    } munlain (total >= 75000) {
+        bulik "Waja (Gold)"
+    } lain {
+        bulik "Reguler"
+    }
+}
+
+// Proses utama transaksi keranjang
+gawi proses_transaksi(pelanggan, keranjang) {
+    padah("==========================================")
+    padah("  " + NAMA_TOKO)
+    padah("  Pelanggan: " + pelanggan)
+    padah("==========================================")
+
+    subtotal = 0
+    total_qty = 0
+    item_gagal = 0
+
+    ulang (pesanan di keranjang) {
+        produk = cari_produk(katalog, pesanan.kode)
+
+        mun (produk == puang) {
+            padah("  [LEWATI] Kode " + pesanan.kode + " tidak ditemukan.")
+            item_gagal = item_gagal + 1
+            tarus
+        }
+
+        mun (produk.stok <= 0) {
+            padah("  [HABIS]  " + produk.nama + " stok kosong.")
+            item_gagal = item_gagal + 1
+            tarus
+        }
+
+        mun (pesanan.qty > produk.stok) {
+            padah("  [KURANG] " + produk.nama + " diminta " + teks(pesanan.qty) + ", sisa stok " + teks(produk.stok))
+            item_gagal = item_gagal + 1
+            tarus
+        }
+
+        jumlah = produk.harga * pesanan.qty
+        subtotal = subtotal + jumlah
+        total_qty = total_qty + pesanan.qty
+
+        padah("  " + produk.nama + " x" + teks(pesanan.qty) + " = Rp " + teks(jumlah))
+    }
+
+    // Hitung diskon otomatis jika belanja >= MIN_DISKON
+    diskon = 0
+    mun (subtotal >= MIN_DISKON) {
+        diskon = (subtotal * DISKON_PERSEN) / 100
+    }
+
+    setelah_diskon = subtotal - diskon
+    pajak = (setelah_diskon * PAJAK_PERSEN) / 100
+    grand_total = setelah_diskon + pajak
+    status_member = tingkat_member(grand_total)
+
+    padah("------------------------------------------")
+    padah("  Total Item   :", total_qty, "(gagal:", teks(item_gagal) + ")")
+    padah("  Subtotal     : Rp", subtotal)
+    mun (diskon > 0) {
+        padah("  Diskon " + teks(DISKON_PERSEN) + "%  : -Rp", diskon)
+    }
+    padah("  Pajak " + teks(PAJAK_PERSEN) + "%   : Rp", pajak)
+    padah("  TOTAL BAYAR  : Rp", grand_total)
+    padah("  Tier Member  :", status_member)
+    padah("==========================================")
+
+    bulik {
+        "pelanggan": pelanggan,
+        "total_item": total_qty,
+        "subtotal": subtotal,
+        "diskon": diskon,
+        "pajak": pajak,
+        "total_bayar": grand_total,
+        "tier": status_member
+    }
+}
+
+// Simulasi pesanan masuk
+keranjang_budi = [
+    {"kode": "W01", "qty": 2},
+    {"kode": "W04", "qty": 1},
+    {"kode": "W05", "qty": 1},
+    {"kode": "W99", "qty": 3},
+    {"kode": "W02", "qty": 2}
+]
+
+ringkasan = proses_transaksi("Joko Bimantaro", keranjang_budi)
+padah("")
+padah("Ringkasan objek kembali -> Total Bayar: Rp", ringkasan.total_bayar, "| Tier:", ringkasan.tier)

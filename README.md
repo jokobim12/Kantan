@@ -1,6 +1,5 @@
 ﻿<p align="center">
   <img src="assets/waja-mascot.png" alt="Maskot Bekantan Waja" width="140" />
-  <img src="assets/waja-logo.png" alt="Logo Waja" width="180" />
 </p>
 
 # Waja
@@ -17,8 +16,8 @@ powershell -c "irm https://raw.githubusercontent.com/jokobim12/Waja/main/install
 
 ```powershell
 # 1. Buat proyek full-stack baru (ala Laravel)
-waja baru toko-banjar
-cd toko-banjar
+waja baru nama-project
+cd nama-project
 waja jalan
 
 # 2. Generator ala Artisan

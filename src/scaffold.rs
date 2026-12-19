@@ -130,7 +130,7 @@ pub fn create_project(name: &str) -> Result<(), String> {
     let env_content = format!(
         "# Konfigurasi Aplikasi Waja\n\
          APP_NAMA=\"{}\"\n\
-         PORT=8080\n\
+         PORT=1010\n\
          DB_URL=\"mysql://root:@127.0.0.1:3306/{}\"\n",
         name,
         name.replace('-', "_")
@@ -432,7 +432,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 path.display()
             );
             write_file(&path, &content)?;
-            println!("Halaman dibuat: {} (akses di http://127.0.0.1:8080/{})", path.display(), clean);
+            println!("Halaman dibuat: {} (akses di http://localhost:1010/{})", path.display(), clean);
             Ok(())
         }
         "komponen" => {
@@ -474,7 +474,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 clean, clean
             );
             write_file(&path, &content)?;
-            println!("API dibuat: {} (akses di http://127.0.0.1:8080/api/{})", path.display(), clean);
+            println!("API dibuat: {} (akses di http://localhost:1010/api/{})", path.display(), clean);
             Ok(())
         }
         "model" => {

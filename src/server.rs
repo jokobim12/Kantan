@@ -21,16 +21,16 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let env_vars = scaffold::load_dotenv(&root);
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
-        .unwrap_or(8080);
+        .unwrap_or(1010);
     let is_framework = root.join("halaman").is_dir();
 
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr)
-        .map_err(|e| format!("Gagal menyalakan server di {}: {}", addr, e))?;
+        .map_err(|e| format!("Gagal menyalakan server di http://localhost:{}: {}", port, e))?;
 
     println!("==========================================");
     println!("  Waja Web Server sudah jalan!");
-    println!("  Alamat : http://{}", addr);
+    println!("  Alamat : http://localhost:{}", port);
     if is_framework {
         println!("  Mode   : Waja Framework (halaman/, komponen/, api/, publik/)");
     } else {

@@ -287,7 +287,7 @@ impl Lexer {
             "lain" => TokenKind::Lain,
             "ulang" => TokenKind::Ulang,
             "di" => TokenKind::Di,
-            "salaman" => TokenKind::Salaman,
+            "bila" => TokenKind::Bila,
             "ampih" => TokenKind::Ampih,
             "tarus" => TokenKind::Tarus,
             "gawi" => TokenKind::Gawi,

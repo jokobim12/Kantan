@@ -12,7 +12,7 @@ pub struct CompiledTemplate {
 
 /// Mengubah template HTML + Waja bergaya Laravel Blade
 /// (`@waja ... @tuntung`, `@mun(...)`, `@munlain(...)`, `@lain`, `@ulang(...)`,
-/// `@salaman(...)`, `@ambil(...)`, `@tuntung`, `{{ ... }}`, `{!! ... !!}`, `{{-- ... --}}`)
+/// `@bila(...)`, `@ambil(...)`, `@tuntung`, `{{ ... }}`, `{!! ... !!}`, `{{-- ... --}}`)
 /// menjadi kode sumber Waja beserta peta nomor baris aslinya.
 pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
     let mut out = String::new();
@@ -109,7 +109,7 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
             ));
         }
 
-        // === Directive Viu: @kantan, @mun, @munlain, @lain, @ulang, @salaman, @ambil, @tuntung ===
+        // === Directive Viu: @kantan, @mun, @munlain, @lain, @ulang, @bila, @ambil, @tuntung ===
         if bytes[i] == b'@' {
             if let Some((kw, after_kw)) = match_directive(&template[i + 1..]) {
                 let abs_after_kw = i + 1 + after_kw;
@@ -135,14 +135,14 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
                         text_start_line = cur_line;
                         continue;
                     }
-                    "mun" | "munlain" | "ulang" | "salaman" | "ambil" => {
+                    "mun" | "munlain" | "ulang" | "bila" | "ambil" => {
                         let (inner, end_pos, nl_count) =
                             read_paren_expr(template, abs_after_kw, cur_line, kw)?;
                         let stmt_line = match kw {
                             "mun" => format!("mun ({}) {{", inner.trim()),
                             "munlain" => format!("}} munlain ({}) {{", inner.trim()),
                             "ulang" => format!("ulang ({}) {{", inner.trim()),
-                            "salaman" => format!("salaman ({}) {{", inner.trim()),
+                            "bila" => format!("bila ({}) {{", inner.trim()),
                             "ambil" => format!("ambil ({})", inner.trim()),
                             _ => unreachable!(),
                         };
@@ -228,7 +228,7 @@ pub fn render_template(
 
 fn match_directive(after_at: &str) -> Option<(&'static str, usize)> {
     const DIRECTIVES: &[&str] = &[
-        "munlain", "salaman", "tuntung", "kantan", "ulang", "ambil", "lain", "mun",
+        "munlain", "tuntung", "kantan", "ulang", "ambil", "lain", "bila", "mun",
     ];
     for &kw in DIRECTIVES {
         if let Some(rest) = after_at.strip_prefix(kw) {

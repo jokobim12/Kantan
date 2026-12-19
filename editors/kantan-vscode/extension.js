@@ -86,7 +86,7 @@ function lintKantan(doc) {
       }
 
       if (text[i] === '@') {
-        const m = text.slice(i + 1).match(/^(munlain|salaman|tuntung|kantan|ulang|ambil|lain|mun)(?![a-zA-Z0-9_.])/);
+        const m = text.slice(i + 1).match(/^(munlain|tuntung|kantan|ulang|ambil|lain|bila|mun)(?![a-zA-Z0-9_.])/);
         if (m) {
           const kw = m[1];
           const endKw = i + 1 + kw.length;
@@ -102,7 +102,7 @@ function lintKantan(doc) {
             continue;
           }
 
-          if (kw === 'mun' || kw === 'ulang' || kw === 'salaman') {
+          if (kw === 'mun' || kw === 'ulang' || kw === 'bila') {
             if (!/^\s*\(/.test(text.slice(endKw))) {
               addError(i, endKw, `Directive '@${kw}' harus diikuti tanda kurung '(...)'.`);
             }

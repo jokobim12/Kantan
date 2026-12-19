@@ -12,7 +12,7 @@ pub enum TokenKind {
     Lain,    // else
     Ulang,   // for
     Di,      // in
-    Salaman, // while
+    Bila,    // while
     Ampih,   // break
     Tarus,   // continue
     Gawi,    // def / fn

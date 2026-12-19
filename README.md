@@ -122,7 +122,7 @@ tokoku/
 | `@kantan ... @tuntung` | Blok kode logika Kantan di dalam file HTML |
 | `@mun(...)`, `@munlain(...)`, `@lain`, `@tuntung` | Percabangan (`if`, `elif`, `else`, `endif`) |
 | `@ulang(item di daftar) ... @tuntung` | Perulangan (`foreach`) |
-| `@salaman(kondisi) ... @tuntung` | Perulangan (`while`) |
+| `@bila(kondisi) ... @tuntung` | Perulangan (`while`) |
 | `@ambil("views/components/navbar.viu.tn")` | Include komponen HTML atau impor file model `.tn` |
 | `{{ ekspresi }}` | Menampilkan nilai ke HTML (otomatis *escape*, aman dari XSS) |
 | `{!! ekspresi !!}` | Menampilkan HTML mentah (*unescaped*) |
@@ -137,7 +137,7 @@ tokoku/
 | :--- | :--- |
 | `mun`, `munlain`, `lain` | `if`, `elif`, `else` |
 | `ulang (x di daftar) { ... }` | `for ... in ...` |
-| `salaman (kondisi) { ... }` | `while` |
+| `bila (kondisi) { ... }` | `while` |
 | `ampih`, `tarus` | `break`, `continue` |
 | `gawi nama(a, b) { bulik ... }` | `function` & `return` |
 | `bujur`, `salah`, `puang` | `true`, `false`, `null` |

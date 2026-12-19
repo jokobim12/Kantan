@@ -64,7 +64,7 @@
     "viu-directive": {
       "patterns": [
         {
-          "begin": "(@(?:munlain|salaman|ulang|ambil|mun))\\s*(\\()",
+          "begin": "(@(?:munlain|bila|ulang|ambil|mun))\\s*(\\()",
           "beginCaptures": {
             "1": { "name": "keyword.control.directive.kantan" },
             "2": { "name": "punctuation.section.parens.begin.kantan" }
@@ -162,7 +162,7 @@
       "patterns": [
         {
           "name": "keyword.control.kantan",
-          "match": "\\b(mun|munlain|lain|ulang|salaman|ampih|tarus|bulik|ambil)\\b"
+          "match": "\\b(mun|munlain|lain|ulang|bila|ampih|tarus|bulik|ambil)\\b"
         },
         {
           "name": "storage.type.kantan",

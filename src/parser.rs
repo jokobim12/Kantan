@@ -26,7 +26,7 @@ impl Parser {
     fn parse_stmt(&mut self) -> Result<Stmt, String> {
         match self.peek_kind() {
             TokenKind::Mun => self.parse_if(),
-            TokenKind::Salaman => self.parse_while(),
+            TokenKind::Bila => self.parse_while(),
             TokenKind::Ulang => self.parse_for(),
             TokenKind::Gawi => self.parse_fn(),
             TokenKind::Bulik => self.parse_return(),
@@ -146,9 +146,9 @@ impl Parser {
     }
 
     fn parse_while(&mut self) -> Result<Stmt, String> {
-        self.advance(); // lewati 'salaman'
+        self.advance(); // lewati 'bila'
         let cond = self.parse_expr()?;
-        let body = self.parse_block("salaman")?;
+        let body = self.parse_block("bila")?;
         Ok(Stmt::While { cond, body })
     }
 

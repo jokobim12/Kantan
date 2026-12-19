@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 
 use crate::db::{self, DbConn};
 use crate::diag;
@@ -239,7 +240,7 @@ arah_get("/api/halo", "mesin/api/halo.wj")
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{{ judul }} - {{ env("APP_NAMA", "Waja") }}</title>
-  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/waja.css">
 </head>
 <body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
   @ambil("tampilan/komponen/navbar.vista.wj")
@@ -437,8 +438,17 @@ kirim_json({
 "#;
     write_file(&root.join("mesin/api/halo.wj"), api_halo)?;
 
-    let css = "/* File CSS statis publik (diakses lewat /gaya.css) */\n";
-    write_file(&root.join("publik/gaya.css"), css)?;
+    let gaya_input = "@import \"tailwindcss\";\n@source \"../tampilan\";\n";
+    write_file(&root.join("tampilan/gaya.css"), gaya_input)?;
+    write_file(&root.join("publik/waja.css"), "/* Dibangun otomatis oleh Tailwind offline */\n")?;
+
+    // Compile Tailwind CSS pertama kali secara offline jika tailwindcss.exe tersedia
+    let _ = Command::new("tailwindcss")
+        .args(["-i", "tampilan/gaya.css", "-o", "publik/waja.css", "--minify"])
+        .current_dir(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
 
     let artikel_slug = r#"{{-- Contoh Dynamic Routing: akses di /artikel/halo-banjar atau /artikel/apa-saja --}}
 @waja

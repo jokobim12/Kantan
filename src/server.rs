@@ -3,6 +3,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Component, Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::thread;
 
 use crate::diag;
@@ -29,6 +30,9 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
         || root.join("tampilan").join("halaman").is_dir()
         || root.join("halaman").is_dir();
 
+    // Jalankan Tailwind CSS offline (--watch) otomatis jika ada tampilan/gaya.css
+    let tailwind_aktif = start_tailwind_offline(&root);
+
     let addr = format!("127.0.0.1:{}", port);
     let listener = TcpListener::bind(&addr)
         .map_err(|e| format!("Gagal menyalakan server di http://localhost:{}: {}", port, e))?;
@@ -42,6 +46,9 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
         println!("  Mode   : Waja Framework (halaman/, komponen/, api/, publik/)");
     } else {
         println!("  Folder : {}", root_dir);
+    }
+    if tailwind_aktif {
+        println!("  CSS    : Tailwind Offline (auto-watch aktif)");
     }
     println!("  Tekan Ctrl+C untuk berhenti");
     println!("==========================================");
@@ -308,6 +315,36 @@ fn handle_connection(
             }
         }
     }
+}
+
+fn start_tailwind_offline(root: &Path) -> bool {
+    let input = root.join("tampilan").join("gaya.css");
+    if !input.is_file() {
+        return false;
+    }
+
+    // 1. Build awal sinkron agar publik/waja.css langsung siap pada request pertama
+    let initial = Command::new("tailwindcss")
+        .args(["-i", "tampilan/gaya.css", "-o", "publik/waja.css", "--minify"])
+        .current_dir(root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+
+    if initial.is_err() {
+        return false;
+    }
+
+    // 2. Jalankan auto-watch di background agar setiap edit .vista.wj otomatis update CSS offline
+    let _ = Command::new("tailwindcss")
+        .args(["-i", "tampilan/gaya.css", "-o", "publik/waja.css", "--watch"])
+        .current_dir(root)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+
+    true
 }
 
 fn run_pure_waja(

@@ -2,12 +2,24 @@
 # Cara pakai: powershell -c "irm https://raw.githubusercontent.com/jokobim12/Kantan/main/install.ps1 | iex"
 
 $ErrorActionPreference = "Stop"
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $InstallDir = "$env:USERPROFILE\.kantan\bin"
 $ExePath = "$InstallDir\kantan.exe"
 $TailwindPath = "$InstallDir\tailwindcss.exe"
 $ReleaseUrl = "https://github.com/jokobim12/Kantan/releases/latest/download/kantan.exe"
 $TailwindUrl = "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-windows-x64.exe"
+
+function Download-File($Url, $OutFile) {
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        & curl.exe -fSL --retry 3 -o $OutFile $Url
+        if ($LASTEXITCODE -ne 0) {
+            throw "Gagal mengunduh dari $Url (kode: $LASTEXITCODE)"
+        }
+    } else {
+        Invoke-WebRequest -UseBasicParsing -Uri $Url -OutFile $OutFile
+    }
+}
 
 Write-Host ""
 Write-Host "  KANTAN FRAMEWORK" -ForegroundColor DarkYellow
@@ -25,12 +37,12 @@ if (Test-Path ".\target\release\kantan.exe") {
     Copy-Item -Force ".\target\release\kantan.exe" $ExePath
 } else {
     Write-Host "  [1/4] Maambil kantan.exe..."
-    Invoke-WebRequest -Uri $ReleaseUrl -OutFile $ExePath
+    Download-File $ReleaseUrl $ExePath
 }
 
 if (-not (Test-Path $TailwindPath)) {
     Write-Host "  [2/4] Maambil Tailwind CSS offline..."
-    Invoke-WebRequest -Uri $TailwindUrl -OutFile $TailwindPath
+    Download-File $TailwindUrl $TailwindPath
 } else {
     Write-Host "  [2/4] Tailwind CSS offline sudah tersedia."
 }

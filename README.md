@@ -9,10 +9,15 @@
 
 ---
 
-## 1. Instalasi Cepat (Windows — CMD atau PowerShell)
+## 1. Instalasi Cepat (Windows)
 
-Cukup jalankan **1 kali** di terminal:
+Cukup jalankan **1 perintah** di terminal (CMD, PowerShell, atau Git Bash) -> pakai node.js:
 
+```powershell
+npx kantan-cli
+```
+
+*(Alternatif tanpa Node.js — langsung lewat CMD/PowerShell):*
 ```powershell
 powershell -c "irm https://raw.githubusercontent.com/jokobim12/Kantan/main/install.ps1 | iex"
 ```

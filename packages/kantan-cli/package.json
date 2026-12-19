@@ -1,0 +1,21 @@
+{
+  "name": "kantan-cli",
+  "version": "1.0.0",
+  "description": "Installer resmi Kantan - Bahasa & framework web full-stack ringan berbahasa Banjar",
+  "bin": {
+    "kantan-cli": "./bin/install.js"
+  },
+  "keywords": [
+    "kantan",
+    "banjar",
+    "framework",
+    "fullstack",
+    "rust"
+  ],
+  "author": "Joko Bimantaro (Jokobim)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jokobim12/Kantan.git"
+  }
+}

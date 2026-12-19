@@ -26,10 +26,10 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
         .unwrap_or(1010);
-    let is_framework = root.join("arah").join("web.tn").is_file()
-        || root.join("tampilan").join("halaman").is_dir();
+    let is_framework = root.join("routes").join("web.tn").is_file()
+        || root.join("views").join("pages").is_dir();
 
-    // Jalankan Tailwind CSS offline (--watch) otomatis jika ada tampilan/gaya.css
+    // Jalankan Tailwind CSS offline (--watch) otomatis jika ada views/app.css
     let tailwind_aktif = start_tailwind_offline(&root);
 
     let addr = format!("127.0.0.1:{}", port);
@@ -39,8 +39,8 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     println!("==========================================");
     println!("  Kantan Web Server sudah jalan!");
     println!("  Alamat : http://localhost:{}", port);
-    if root.join("arah").join("web.tn").is_file() {
-        println!("  Mode   : Kantan Framework (arah/web.tn)");
+    if root.join("routes").join("web.tn").is_file() {
+        println!("  Mode   : Kantan Framework (routes/web.tn)");
     } else if is_framework {
         println!("  Mode   : Kantan Framework");
     } else {
@@ -137,9 +137,9 @@ fn handle_connection(
 
     println!("[{}] {}", method, raw_target);
 
-    // Cek apakah proyek memakai routing eksplisit: arah/web.tn
+    // Cek apakah proyek memakai routing eksplisit: routes/web.tn
     let mut middleware_file: Option<PathBuf> = None;
-    let route_file = root.join("arah").join("web.tn");
+    let route_file = root.join("routes").join("web.tn");
     let (target_file, route_params) = if route_file.is_file() {
         match resolve_from_arah(&route_file, root, &method, &path_str, &env_vars) {
             Ok(Some((file, params, mw))) => {
@@ -147,21 +147,21 @@ fn handle_connection(
                 (file, params)
             }
             Ok(None) => {
-                // Jika tidak cocok di arah/web.tn, cek aset statis di publik/
-                if let Some(static_file) = resolve_static_publik(root, &path_str) {
+                // Jika tidak cocok di routes/web.tn, cek aset statis di public/
+                if let Some(static_file) = resolve_static_public(root, &path_str) {
                     (static_file, HashMap::new())
                 } else {
                     let html = error_page(
                         "404 - Halaman Tidak Ditemukan",
-                        &format!("Arah [{}] '{}' belum didaftarkan di arah/web.tn.", method, path_str),
+                        &format!("Rute [{}] '{}' belum didaftarkan di routes/web.tn.", method, path_str),
                     );
                     send_response(&mut stream, "404 Not Found", "text/html; charset=utf-8", html.as_bytes());
                     return;
                 }
             }
             Err(err) => {
-                eprintln!("Error di arah/web.tn:\n{}", err);
-                let html = error_page("Error di arah/web.tn", &err);
+                eprintln!("Error di routes/web.tn:\n{}", err);
+                let html = error_page("Error di routes/web.tn", &err);
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -317,14 +317,14 @@ fn handle_connection(
 }
 
 fn start_tailwind_offline(root: &Path) -> bool {
-    let input = root.join("tampilan").join("gaya.css");
+    let input = root.join("views").join("app.css");
     if !input.is_file() {
         return false;
     }
 
-    // 1. Build awal sinkron agar publik/kantan.css langsung siap pada request pertama
+    // 1. Build awal sinkron agar public/kantan.css langsung siap pada request pertama
     let initial = Command::new("tailwindcss")
-        .args(["-i", "tampilan/gaya.css", "-o", "publik/kantan.css", "--minify"])
+        .args(["-i", "views/app.css", "-o", "public/kantan.css", "--minify"])
         .current_dir(root)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -336,7 +336,7 @@ fn start_tailwind_offline(root: &Path) -> bool {
 
     // 2. Jalankan auto-watch di background agar setiap edit .viu.tn otomatis update CSS offline
     let _ = Command::new("tailwindcss")
-        .args(["-i", "tampilan/gaya.css", "-o", "publik/kantan.css", "--watch"])
+        .args(["-i", "views/app.css", "-o", "public/kantan.css", "--watch"])
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -425,7 +425,7 @@ fn match_route_pattern(pattern: &str, url_path: &str) -> Option<HashMap<String, 
     Some(params)
 }
 
-fn resolve_static_publik(root: &Path, url_path: &str) -> Option<PathBuf> {
+fn resolve_static_public(root: &Path, url_path: &str) -> Option<PathBuf> {
     let trimmed = url_path.trim_start_matches('/');
     let mut clean = PathBuf::new();
     for comp in Path::new(trimmed).components() {
@@ -438,7 +438,7 @@ fn resolve_static_publik(root: &Path, url_path: &str) -> Option<PathBuf> {
     if clean.as_os_str().is_empty() {
         return None;
     }
-    let static_file = root.join("publik").join(&clean);
+    let static_file = root.join("public").join(&clean);
     if static_file.is_file() {
         return Some(static_file);
     }
@@ -463,26 +463,22 @@ fn resolve_file(
     }
 
     if is_framework {
-        // 1. Endpoint API: /api/... -> api/...
+        // 1. Endpoint API: /api/... -> app/api/...
         if clean.starts_with("api") {
-            if let Some(found) = resolve_in_dir(root, &clean) {
+            if let Some(found) = resolve_in_dir(&root.join("app"), &clean) {
                 return Some(found);
             }
         }
-        // 2. Halaman/Views: tampilan/halaman/... atau halaman/...
-        let tampilan_halaman = root.join("tampilan").join("halaman");
-        if tampilan_halaman.is_dir() {
-            if let Some(found) = resolve_in_dir(&tampilan_halaman, &clean) {
+        // 2. Views: views/pages/...
+        let views_pages = root.join("views").join("pages");
+        if views_pages.is_dir() {
+            if let Some(found) = resolve_in_dir(&views_pages, &clean) {
                 return Some(found);
             }
         }
-        let halaman_dir = root.join("halaman");
-        if let Some(found) = resolve_in_dir(&halaman_dir, &clean) {
-            return Some(found);
-        }
-        // 3. File statis publik: publik/...
+        // 3. File statis publik: public/...
         if !clean.as_os_str().is_empty() {
-            let static_file = root.join("publik").join(&clean);
+            let static_file = root.join("public").join(&clean);
             if static_file.is_file() {
                 return Some((static_file, HashMap::new()));
             }

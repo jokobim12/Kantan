@@ -2,6 +2,7 @@ mod ast;
 mod db;
 mod diag;
 mod eval;
+mod kits;
 mod lexer;
 mod parser;
 mod scaffold;
@@ -55,6 +56,22 @@ fn main() {
                 process::exit(1);
             }
         }
+        "pasang" => {
+            let kit = match args.get(2) {
+                Some(k) => k.as_str(),
+                None => {
+                    eprintln!("Cara pakai: kantan pasang <auth|admin|crud> [nama]");
+                    eprintln!("Contoh    : kantan pasang admin");
+                    eprintln!("Contoh    : kantan pasang crud products");
+                    process::exit(1);
+                }
+            };
+            let arg = args.get(3).map(|s| s.as_str());
+            if let Err(err) = kits::install_kit(kit, arg) {
+                eprintln!("Error: {}", err);
+                process::exit(1);
+            }
+        }
         "migrasi" => {
             if let Err(err) = scaffold::run_migrations() {
                 eprintln!("Error: {}", err);
@@ -79,8 +96,8 @@ fn main() {
             }
         }
         "jalan" => {
-            let default_dir = if Path::new("arah/web.tn").is_file()
-                || Path::new("tampilan/halaman").is_dir()
+            let default_dir = if Path::new("routes/web.tn").is_file()
+                || Path::new("views/pages").is_dir()
             {
                 "."
             } else {
@@ -205,11 +222,12 @@ fn print_help() {
     println!();
     println!("Cara pakai:");
     println!("  kantan baru <nama>                      Buat proyek web full-stack baru");
-    println!("  kantan bikin halaman <nama>             Generate halaman di tampilan/halaman/<nama>.viu.tn");
-    println!("  kantan bikin komponen <nama>            Generate komponen di tampilan/komponen/<nama>.viu.tn");
-    println!("  kantan bikin model <nama>               Generate model di mesin/model/<nama>.tn");
-    println!("  kantan bikin api <nama>                 Generate REST API di mesin/api/<nama>.tn");
-    println!("  kantan bikin migrasi <nama>             Generate migrasi di basisdata/migrasi/");
+    println!("  kantan pasang <auth|admin|crud> [nama]  Pasang template siap pakai (Auth, Admin, & CRUD)");
+    println!("  kantan bikin page <nama>                Generate halaman di views/pages/<nama>.viu.tn");
+    println!("  kantan bikin component <nama>           Generate komponen di views/components/<nama>.viu.tn");
+    println!("  kantan bikin model <nama>               Generate model di app/models/<nama>.tn");
+    println!("  kantan bikin api <nama>                 Generate REST API di app/api/<nama>.tn");
+    println!("  kantan bikin migration <nama>           Generate migrasi di database/migrations/");
     println!("  kantan migrasi                          Buat database & jalankan migrasi MySQL dari .env");
     println!("  kantan pasang-editor                    Pasang warna syntax, logo KANTAN & error checker ke VS Code");
     println!("  kantan jalan [folder] [port]            Nyalakan Web Server bawaan");

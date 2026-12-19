@@ -188,14 +188,16 @@ pub fn create_project(name: &str) -> Result<(), String> {
     }
 
     let dirs = [
-        "arah",
-        "basisdata/migrasi",
-        "mesin/api",
-        "mesin/model",
-        "tampilan/halaman",
-        "tampilan/halaman/artikel",
-        "tampilan/komponen",
-        "publik",
+        "routes",
+        "database/migrations",
+        "app/api",
+        "app/models",
+        "app/actions",
+        "app/middleware",
+        "views/pages",
+        "views/pages/articles",
+        "views/components",
+        "public",
     ];
     for d in &dirs {
         fs::create_dir_all(root.join(d))
@@ -226,16 +228,16 @@ pub fn create_project(name: &str) -> Result<(), String> {
     );
     write_file(&root.join("kantan.toml"), &toml_content)?;
 
-    let arah_web = r#"// arah/web.tn - Daftar rute aplikasi Kantan
+    let arah_web = r#"// routes/web.tn - Daftar rute aplikasi Kantan
 
-arah_get("/", "tampilan/halaman/index.viu.tn")
-arah_get("/tentang", "tampilan/halaman/tentang.viu.tn")
-arah_get("/artikel/{slug}", "tampilan/halaman/artikel/detail.viu.tn")
-arah_get("/api/halo", "mesin/api/halo.tn")
+arah_get("/", "views/pages/index.viu.tn")
+arah_get("/about", "views/pages/about.viu.tn")
+arah_get("/articles/{slug}", "views/pages/articles/detail.viu.tn")
+arah_get("/api/hello", "app/api/hello.tn")
 "#;
-    write_file(&root.join("arah/web.tn"), arah_web)?;
+    write_file(&root.join("routes/web.tn"), arah_web)?;
 
-    let kepala = r#"{{-- Layout <head> dan pembuka halaman bersama --}}
+    let header = r#"{{-- Layout <head> dan pembuka halaman bersama --}}
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -245,12 +247,12 @@ arah_get("/api/halo", "mesin/api/halo.tn")
   <link rel="stylesheet" href="/kantan.css">
 </head>
 <body class="h-screen overflow-hidden bg-neutral-100 text-neutral-900 antialiased flex flex-col">
-  @ambil("tampilan/komponen/navbar.viu.tn")
+  @ambil("views/components/navbar.viu.tn")
   <main class="flex-1 flex items-center justify-center px-6">
 "#;
-    write_file(&root.join("tampilan/komponen/kepala.viu.tn"), kepala)?;
+    write_file(&root.join("views/components/header.viu.tn"), header)?;
 
-    let navbar = r#"{{-- Komponen Header Bersama --}}
+    let navbar = r#"{{-- Komponen Navbar Bersama --}}
 @kantan
   jalur = req_jalur()
 @tuntung
@@ -262,16 +264,16 @@ arah_get("/api/halo", "mesin/api/halo.tn")
     </a>
     <nav class="flex items-center gap-6 text-sm">
       <a href="/" class="@mun(jalur == "/") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Beranda</a>
-      <a href="/tentang" class="@mun(jalur == "/tentang") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Tentang</a>
-      <a href="/artikel/kantan-framework" class="@mun(jalur == "/artikel/kantan-framework") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Dynamic Route</a>
-      <a href="/api/halo" target="_blank" class="text-neutral-600 hover:text-neutral-900">JSON API</a>
+      <a href="/about" class="@mun(jalur == "/about") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Tentang</a>
+      <a href="/articles/kantan-framework" class="@mun(jalur == "/articles/kantan-framework") text-[#DD6B3B] font-medium @lain text-neutral-600 hover:text-neutral-900 @tuntung">Dynamic Route</a>
+      <a href="/api/hello" target="_blank" class="text-neutral-600 hover:text-neutral-900">JSON API</a>
     </nav>
   </div>
 </header>
 "#;
-    write_file(&root.join("tampilan/komponen/navbar.viu.tn"), navbar)?;
+    write_file(&root.join("views/components/navbar.viu.tn"), navbar)?;
 
-    let kaki = r#"  </main>
+    let footer = r#"  </main>
   <footer class="h-12 shrink-0 bg-white border-t border-neutral-200">
     <div class="max-w-5xl h-full mx-auto px-6 flex items-center justify-between text-xs text-neutral-500">
       <span>Kantan v1.0.0 - Rust Native Engine</span>
@@ -281,12 +283,12 @@ arah_get("/api/halo", "mesin/api/halo.tn")
 </body>
 </html>
 "#;
-    write_file(&root.join("tampilan/komponen/kaki.viu.tn"), kaki)?;
+    write_file(&root.join("views/components/footer.viu.tn"), footer)?;
 
     let index = r#"@kantan
   judul = "Beranda"
 @tuntung
-@ambil("tampilan/komponen/kepala.viu.tn")
+@ambil("views/components/header.viu.tn")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
 
@@ -305,11 +307,11 @@ arah_get("/api/halo", "mesin/api/halo.tn")
     <div class="border-t border-neutral-200 divide-y divide-neutral-200 text-sm">
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">01</span>
-        <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">tampilan/halaman/index.viu.tn</code></span>
+        <span class="text-neutral-700">Edit halaman utama di <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">views/pages/index.viu.tn</code></span>
       </div>
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">02</span>
-        <span class="text-neutral-700">Buat file baru lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">kantan bikin halaman nama</code></span>
+        <span class="text-neutral-700">Pasang template siap pakai: <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">kantan pasang auth</code> / <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">admin</code></span>
       </div>
       <div class="py-3 flex items-baseline gap-4">
         <span class="font-mono text-xs text-neutral-400">03</span>
@@ -318,10 +320,10 @@ arah_get("/api/halo", "mesin/api/halo.tn")
     </div>
 
     <div class="flex items-center gap-3">
-      <a href="/tentang" class="px-4 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm">
+      <a href="/about" class="px-4 py-2 bg-[#DD6B3B] hover:bg-[#c55a2d] text-white text-sm font-medium rounded-sm">
         Mulai Eksplorasi
       </a>
-      <a href="/api/halo" target="_blank" class="px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-medium border border-neutral-300 rounded-sm">
+      <a href="/api/hello" target="_blank" class="px-4 py-2 bg-white hover:bg-neutral-50 text-neutral-800 text-sm font-medium border border-neutral-300 rounded-sm">
         Buka Endpoint API
       </a>
     </div>
@@ -332,23 +334,23 @@ arah_get("/api/halo", "mesin/api/halo.tn")
     <p class="text-xs font-semibold uppercase tracking-widest text-neutral-500">Struktur Proyek</p>
     <div class="mt-3 bg-white border border-neutral-200 rounded-sm divide-y divide-neutral-200 text-xs">
       <div class="px-3.5 py-2.5 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">arah/</span>
+        <span class="font-mono font-semibold text-neutral-900">routes/</span>
         <span class="text-neutral-500">Routing aplikasi (web.tn)</span>
       </div>
       <div class="px-3.5 py-2.5 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">mesin/</span>
-        <span class="text-neutral-500">Model dan REST API (.tn)</span>
+        <span class="font-mono font-semibold text-neutral-900">app/</span>
+        <span class="text-neutral-500">Models, API, Actions, Middleware</span>
       </div>
       <div class="px-3.5 py-2.5 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">basisdata/</span>
-        <span class="text-neutral-500">Migrasi skema MySQL</span>
+        <span class="font-mono font-semibold text-neutral-900">database/</span>
+        <span class="text-neutral-500">Migrations skema MySQL</span>
       </div>
       <div class="px-3.5 py-2.5 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">tampilan/</span>
-        <span class="text-neutral-500">Halaman dan komponen (.viu.tn)</span>
+        <span class="font-mono font-semibold text-neutral-900">views/</span>
+        <span class="text-neutral-500">Pages dan components (.viu.tn)</span>
       </div>
       <div class="px-3.5 py-2.5 flex items-center justify-between">
-        <span class="font-mono font-semibold text-neutral-900">publik/</span>
+        <span class="font-mono font-semibold text-neutral-900">public/</span>
         <span class="text-neutral-500">Aset CSS dan gambar</span>
       </div>
       <div class="px-3.5 py-2.5 flex items-center justify-between">
@@ -360,16 +362,16 @@ arah_get("/api/halo", "mesin/api/halo.tn")
 
 </div>
 
-@ambil("tampilan/komponen/kaki.viu.tn")
+@ambil("views/components/footer.viu.tn")
 "#;
-    write_file(&root.join("tampilan/halaman/index.viu.tn"), index)?;
-    fs::write(&root.join("publik/kantan-logo.png"), EXT_BADGE_PNG)
+    write_file(&root.join("views/pages/index.viu.tn"), index)?;
+    fs::write(&root.join("public/kantan-logo.png"), EXT_BADGE_PNG)
         .map_err(|e| format!("Gagal menulis logo Kantan: {}", e))?;
 
-    let tentang = r#"@kantan
+    let about = r#"@kantan
   judul = "Tentang"
 @tuntung
-@ambil("tampilan/komponen/kepala.viu.tn")
+@ambil("views/components/header.viu.tn")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm grid grid-cols-1 lg:grid-cols-12">
 
@@ -426,11 +428,11 @@ arah_get("/api/halo", "mesin/api/halo.tn")
 
 </div>
 
-@ambil("tampilan/komponen/kaki.viu.tn")
+@ambil("views/components/footer.viu.tn")
 "#;
-    write_file(&root.join("tampilan/halaman/tentang.viu.tn"), tentang)?;
+    write_file(&root.join("views/pages/about.viu.tn"), about)?;
 
-    let api_halo = r#"// Endpoint REST API murni Kantan (.tn): GET /api/halo
+    let api_hello = r#"// Endpoint REST API murni Kantan (.tn): GET /api/hello
 
 kirim_json({
     "status": "ok",
@@ -439,28 +441,28 @@ kirim_json({
     "pesan": "Halo dari Kantan REST API!"
 })
 "#;
-    write_file(&root.join("mesin/api/halo.tn"), api_halo)?;
+    write_file(&root.join("app/api/hello.tn"), api_hello)?;
 
-    let gaya_input = "@import \"tailwindcss\";\n@source \"../tampilan\";\n";
-    write_file(&root.join("tampilan/gaya.css"), gaya_input)?;
+    let app_css = "@import \"tailwindcss\";\n@source \"../views\";\n";
+    write_file(&root.join("views/app.css"), app_css)?;
     write_file(
-        &root.join("publik/kantan.css"),
+        &root.join("public/kantan.css"),
         "/* Dibangun otomatis oleh Tailwind offline */\n",
     )?;
 
     let _ = Command::new("tailwindcss")
-        .args(["-i", "tampilan/gaya.css", "-o", "publik/kantan.css", "--minify"])
+        .args(["-i", "views/app.css", "-o", "public/kantan.css", "--minify"])
         .current_dir(root)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status();
 
-    let artikel_slug = r#"{{-- Contoh Dynamic Routing: akses di /artikel/halo-banjar atau /artikel/apa-saja --}}
+    let artikel_slug = r#"{{-- Contoh Dynamic Routing: akses di /articles/halo-banjar --}}
 @kantan
   slug = req_param("slug", "tanpa-slug")
   judul = "Artikel: " + slug
 @tuntung
-@ambil("tampilan/komponen/kepala.viu.tn")
+@ambil("views/components/header.viu.tn")
 
 <div class="max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9 space-y-6">
   <div>
@@ -469,49 +471,50 @@ kirim_json({
       Parameter URL: <span class="font-mono text-[#DD6B3B]">{{ slug }}</span>
     </h1>
     <p class="mt-2 text-sm text-neutral-600">
-      Halaman ini dirender dari <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">tampilan/halaman/artikel/detail.viu.tn</code> lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">arah_get("/artikel/{slug}", ...)</code> menggunakan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">req_param("slug")</code>.
+      Halaman ini dirender dari <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">views/pages/articles/detail.viu.tn</code> lewat <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">arah_get("/articles/{slug}", ...)</code> menggunakan <code class="px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs text-neutral-900">req_param("slug")</code>.
     </p>
   </div>
 
   <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-neutral-200 text-sm">
-    <a href="/artikel/bingka-kentang" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/artikel/bingka-kentang</a>
-    <a href="/artikel/kantan-framework" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/artikel/kantan-framework</a>
+    <a href="/articles/bingka-kentang" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/articles/bingka-kentang</a>
+    <a href="/articles/kantan-framework" class="px-3.5 py-2 bg-neutral-100 hover:bg-neutral-200 text-neutral-800 border border-neutral-200 rounded-sm font-mono text-xs">/articles/kantan-framework</a>
     <a href="/" class="px-3.5 py-2 bg-white hover:bg-neutral-50 text-neutral-700 border border-neutral-300 rounded-sm text-xs font-medium">Kembali ke Beranda</a>
   </div>
 </div>
 
-@ambil("tampilan/komponen/kaki.viu.tn")
+@ambil("views/components/footer.viu.tn")
 "#;
-    write_file(&root.join("tampilan/halaman/artikel/detail.viu.tn"), artikel_slug)?;
+    write_file(&root.join("views/pages/articles/detail.viu.tn"), artikel_slug)?;
 
-    let model_contoh = r#"// Contoh Model - impor di halaman lewat: @ambil("mesin/model/contoh.tn")
+    let model_helper = r#"// Contoh Model - impor di halaman lewat: @ambil("app/models/helper.tn")
 
 gawi format_rupiah(nilai) {
     bulik "Rp " + teks(nilai)
 }
 "#;
-    write_file(&root.join("mesin/model/contoh.tn"), model_contoh)?;
+    write_file(&root.join("app/models/helper.tn"), model_helper)?;
 
-    let migrasi_awal = r#"// basisdata/migrasi/001_pengguna.tn - Jalankan lewat: kantan migrasi
+    let migrasi_awal = r#"// database/migrations/001_users.tn - Jalankan lewat: kantan migrasi
 
-skema_bikin("pengguna", [
+skema_bikin("users", [
     kolom_id(),
-    kolom_teks("nama", 120),
+    kolom_teks("name", 120),
     kolom_unik("email", 160),
+    kolom_teks("password", 255),
     kolom_waktu()
 ])
 "#;
-    write_file(&root.join("basisdata/migrasi/001_pengguna.tn"), migrasi_awal)?;
+    write_file(&root.join("database/migrations/001_users.tn"), migrasi_awal)?;
 
     println!("Proyek Kantan '{}' berhasil dibuat!", name);
     println!();
     println!("Struktur proyek:");
     println!("  {}/", name);
-    println!("  ├── arah/          (Routing aplikasi: web.tn)");
-    println!("  ├── basisdata/     (Migrasi tabel MySQL: migrasi/)");
-    println!("  ├── mesin/         (Backend Kantan: model/, api/)");
-    println!("  ├── tampilan/      (Views Viu: halaman/, komponen/)");
-    println!("  ├── publik/        (CSS, JS, Gambar)");
+    println!("  ├── routes/        (Routing aplikasi: web.tn)");
+    println!("  ├── app/           (Backend: models/, api/, actions/, middleware/)");
+    println!("  ├── database/      (Migrasi tabel MySQL: migrations/)");
+    println!("  ├── views/         (Tampilan Viu: pages/, components/)");
+    println!("  ├── public/        (CSS, JS, Gambar)");
     println!("  ├── .env");
     println!("  └── kantan.toml");
     println!();
@@ -526,8 +529,8 @@ skema_bikin("pengguna", [
 pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
     let clean = name.trim_end_matches(".viu.tn").trim_end_matches(".tn");
     match kind {
-        "halaman" => {
-            let path = Path::new("tampilan/halaman").join(format!("{}.viu.tn", clean));
+        "halaman" | "page" => {
+            let path = Path::new("views/pages").join(format!("{}.viu.tn", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -537,26 +540,26 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             let title = capitalize(clean);
             let content = format!(
                 "@kantan\n  judul = \"{}\"\n@tuntung\n\
-                 @ambil(\"tampilan/komponen/kepala.viu.tn\")\n\n\
+                 @ambil(\"views/components/header.viu.tn\")\n\n\
                  <div class=\"max-w-5xl w-full bg-white border border-neutral-200 rounded-sm p-9\">\n  \
                    <h1 class=\"text-2xl font-bold text-neutral-900\">{}</h1>\n  \
                    <p class=\"mt-2 text-sm text-neutral-600\">Halaman baru siap diedit di <code class=\"px-1.5 py-0.5 bg-neutral-100 border border-neutral-200 rounded-sm font-mono text-xs\">{}</code>.</p>\n\
                  </div>\n\n\
-                 @ambil(\"tampilan/komponen/kaki.viu.tn\")\n",
+                 @ambil(\"views/components/footer.viu.tn\")\n",
                 title,
                 title,
                 path.display()
             );
             write_file(&path, &content)?;
-            append_arah_route(&format!(
-                "arah_get(\"/{}\", \"tampilan/halaman/{}.viu.tn\")",
+            append_route(&format!(
+                "arah_get(\"/{}\", \"views/pages/{}.viu.tn\")",
                 clean, clean
             ));
             println!("Halaman dibuat: {} (akses di http://localhost:1010/{})", path.display(), clean);
             Ok(())
         }
-        "komponen" => {
-            let path = Path::new("tampilan/komponen").join(format!("{}.viu.tn", clean));
+        "komponen" | "component" => {
+            let path = Path::new("views/components").join(format!("{}.viu.tn", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -564,7 +567,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
             let content = format!(
-                "{{{{-- Komponen {} - pakai lewat: @ambil(\"tampilan/komponen/{}.viu.tn\") --}}}} \n\
+                "{{{{-- Komponen {} - pakai lewat: @ambil(\"views/components/{}.viu.tn\") --}}}} \n\
                  <div class=\"p-4 rounded-sm bg-white border border-neutral-200\">\n  \
                    Komponen {}\n\
                  </div>\n",
@@ -575,7 +578,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             Ok(())
         }
         "api" => {
-            let path = Path::new("mesin/api").join(format!("{}.tn", clean));
+            let path = Path::new("app/api").join(format!("{}.tn", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -592,12 +595,12 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 clean, clean
             );
             write_file(&path, &content)?;
-            append_arah_route(&format!("arah_get(\"/api/{}\", \"mesin/api/{}.tn\")", clean, clean));
+            append_route(&format!("arah_get(\"/api/{}\", \"app/api/{}.tn\")", clean, clean));
             println!("API dibuat: {} (akses di http://localhost:1010/api/{})", path.display(), clean);
             Ok(())
         }
         "model" => {
-            let path = Path::new("mesin/model").join(format!("{}.tn", clean));
+            let path = Path::new("app/models").join(format!("{}.tn", clean));
             if path.exists() {
                 return Err(format!("File '{}' sudah ada.", path.display()));
             }
@@ -605,7 +608,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
                 fs::create_dir_all(p).map_err(|e| e.to_string())?;
             }
             let content = format!(
-                "// Model {} - impor lewat: @ambil(\"mesin/model/{}.tn\")\n\n\
+                "// Model {} - impor lewat: @ambil(\"app/models/{}.tn\")\n\n\
                  gawi semua_{}() {{\n  \
                    bulik db_cari(\"SELECT * FROM {} ORDER BY id DESC\")\n\
                  }}\n",
@@ -615,8 +618,8 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             println!("Model dibuat: {}", path.display());
             Ok(())
         }
-        "migrasi" => {
-            let dir = Path::new("basisdata/migrasi");
+        "migrasi" | "migration" => {
+            let dir = Path::new("database/migrations");
             fs::create_dir_all(dir).map_err(|e| e.to_string())?;
 
             let mut next_num: usize = 1;
@@ -633,10 +636,10 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             let file_name = format!("{:03}_{}.tn", next_num, table_name);
             let path = dir.join(&file_name);
             let content = format!(
-                "// basisdata/migrasi/{} - Jalankan lewat: kantan migrasi\n\n\
+                "// database/migrations/{} - Jalankan lewat: kantan migrasi\n\n\
                  skema_bikin(\"{}\", [\n  \
                    kolom_id(),\n  \
-                   kolom_teks(\"nama\", 120),\n  \
+                   kolom_teks(\"name\", 120),\n  \
                    kolom_waktu()\n\
                  ])\n",
                 file_name, table_name
@@ -646,7 +649,7 @@ pub fn make_item(kind: &str, name: &str) -> Result<(), String> {
             Ok(())
         }
         other => Err(format!(
-            "Jenis '{}' tidak dikenal. Pilih: halaman, komponen, model, api, atau migrasi.\nContoh: kantan bikin migrasi produk",
+            "Jenis '{}' tidak dikenal. Pilih: page, component, model, api, atau migration.\nContoh: kantan bikin page products",
             other
         )),
     }
@@ -683,9 +686,9 @@ pub fn run_migrations() -> Result<(), String> {
         }
     }
 
-    let migrasi_dir = Path::new("basisdata/migrasi");
+    let migrasi_dir = Path::new("database/migrations");
     if !migrasi_dir.is_dir() {
-        return Err("Folder 'basisdata/migrasi/' tidak ditemukan di proyek ini.".to_string());
+        return Err("Folder 'database/migrations/' tidak ditemukan di proyek ini.".to_string());
     }
 
     let mut files: Vec<PathBuf> = Vec::new();
@@ -749,19 +752,19 @@ pub fn run_migrations() -> Result<(), String> {
     Ok(())
 }
 
-fn append_arah_route(line: &str) {
-    let arah_path = Path::new("arah").join("web.tn");
-    if !arah_path.is_file() {
+pub fn append_route(line: &str) {
+    let route_path = Path::new("routes").join("web.tn");
+    if !route_path.is_file() {
         return;
     }
-    if let Ok(mut content) = fs::read_to_string(&arah_path) {
+    if let Ok(mut content) = fs::read_to_string(&route_path) {
         if !content.contains(line) {
             if !content.ends_with('\n') {
                 content.push('\n');
             }
             content.push_str(line);
             content.push('\n');
-            let _ = fs::write(&arah_path, content);
+            let _ = fs::write(&route_path, content);
         }
     }
 }

@@ -1,7 +1,7 @@
 [package]
-name = "waja"
+name = "kantan"
 version = "1.0.0"
 edition = "2021"
-description = "Waja - Bahasa pemrograman full-stack ringan berbahasa Banjar"
+description = "Kantan - Bahasa & framework web full-stack ringan berbahasa Banjar"
 
 [dependencies]

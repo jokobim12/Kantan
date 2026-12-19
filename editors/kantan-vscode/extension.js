@@ -1,16 +1,16 @@
 const vscode = require('vscode');
 
 /**
- * Pemeriksa sintaks real-time untuk file Waja (.wj) gaya Laravel Blade & kurung kurawal { }.
+ * Pemeriksa sintaks real-time untuk file Kantan (.tn) dan Kantan Viu (.viu.tn).
  * Menampilkan garis merah (squiggly line) langsung di baris kode yang error.
  */
 function activate(context) {
-  const diagnostics = vscode.languages.createDiagnosticCollection('waja');
+  const diagnostics = vscode.languages.createDiagnosticCollection('kantan');
   context.subscriptions.push(diagnostics);
 
   const checkDoc = (doc) => {
-    if (!doc || (doc.languageId !== 'waja' && doc.languageId !== 'waja-vista')) return;
-    diagnostics.set(doc.uri, lintWaja(doc));
+    if (!doc || (doc.languageId !== 'kantan' && doc.languageId !== 'kantan-viu')) return;
+    diagnostics.set(doc.uri, lintKantan(doc));
   };
 
   if (vscode.window.activeTextEditor) {
@@ -25,10 +25,10 @@ function activate(context) {
   );
 }
 
-function lintWaja(doc) {
+function lintKantan(doc) {
   const text = doc.getText();
   const issues = [];
-  const isTemplate = doc.languageId === 'waja-vista' || doc.fileName.endsWith('.vista.wj');
+  const isTemplate = doc.languageId === 'kantan-viu' || doc.fileName.endsWith('.viu.tn');
 
   const addError = (startOffset, endOffset, message) => {
     const start = doc.positionAt(Math.max(0, startOffset));
@@ -86,15 +86,15 @@ function lintWaja(doc) {
       }
 
       if (text[i] === '@') {
-        const m = text.slice(i + 1).match(/^(munlain|salaman|tuntung|ulang|ambil|waja|lain|mun)(?![a-zA-Z0-9_.])/);
+        const m = text.slice(i + 1).match(/^(munlain|salaman|tuntung|kantan|ulang|ambil|lain|mun)(?![a-zA-Z0-9_.])/);
         if (m) {
           const kw = m[1];
           const endKw = i + 1 + kw.length;
 
-          if (kw === 'waja') {
+          if (kw === 'kantan') {
             const closeIdx = text.indexOf('@tuntung', endKw);
             if (closeIdx === -1) {
-              addError(i, endKw, "Blok '@waja' belum ditutup dengan '@tuntung'.");
+              addError(i, endKw, "Blok '@kantan' belum ditutup dengan '@tuntung'.");
               break;
             }
             checkBraces(text.slice(endKw, closeIdx), endKw, addError);
@@ -109,7 +109,7 @@ function lintWaja(doc) {
             stack.push({ kw, start: i, end: endKw });
           } else if (kw === 'ambil') {
             if (!/^\s*\(/.test(text.slice(endKw))) {
-              addError(i, endKw, "Directive '@ambil' harus diikuti tanda kurung, contoh: @ambil(\"komponen/navbar.wj\").");
+              addError(i, endKw, "Directive '@ambil' harus diikuti tanda kurung, contoh: @ambil(\"tampilan/komponen/navbar.viu.tn\").");
             }
           } else if (kw === 'munlain' || kw === 'lain') {
             if (stack.length === 0 || stack[stack.length - 1].kw !== 'mun') {

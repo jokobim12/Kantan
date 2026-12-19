@@ -1,85 +1,85 @@
 {
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
-  "name": "Waja",
-  "scopeName": "source.waja",
+  "name": "Kantan",
+  "scopeName": "source.kantan",
   "patterns": [
-    { "include": "#blade-comment" },
-    { "include": "#blade-raw" },
-    { "include": "#blade-expr" },
-    { "include": "#blade-waja-block" },
-    { "include": "#blade-directive" },
+    { "include": "#viu-comment" },
+    { "include": "#viu-raw" },
+    { "include": "#viu-expr" },
+    { "include": "#viu-kantan-block" },
+    { "include": "#viu-directive" },
     { "include": "#html-comment" },
     { "include": "#html-tag" },
-    { "include": "#waja-comments" },
-    { "include": "#waja-core" }
+    { "include": "#kantan-comments" },
+    { "include": "#kantan-core" }
   ],
   "repository": {
-    "blade-comment": {
-      "name": "comment.block.waja",
+    "viu-comment": {
+      "name": "comment.block.kantan",
       "begin": "\\{\\{--",
       "end": "--\\}\\}"
     },
-    "blade-raw": {
-      "name": "meta.embedded.expression.waja",
+    "viu-raw": {
+      "name": "meta.embedded.expression.kantan",
       "begin": "\\{!!",
       "beginCaptures": {
-        "0": { "name": "punctuation.definition.tag.begin.waja keyword.operator.waja" }
+        "0": { "name": "punctuation.definition.tag.begin.kantan keyword.operator.kantan" }
       },
       "end": "!!\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.definition.tag.end.waja keyword.operator.waja" }
+        "0": { "name": "punctuation.definition.tag.end.kantan keyword.operator.kantan" }
       },
       "patterns": [
-        { "include": "#waja-code" }
+        { "include": "#kantan-code" }
       ]
     },
-    "blade-expr": {
-      "name": "meta.embedded.expression.waja",
+    "viu-expr": {
+      "name": "meta.embedded.expression.kantan",
       "begin": "\\{\\{",
       "beginCaptures": {
-        "0": { "name": "punctuation.definition.tag.begin.waja storage.type.waja" }
+        "0": { "name": "punctuation.definition.tag.begin.kantan storage.type.kantan" }
       },
       "end": "\\}\\}",
       "endCaptures": {
-        "0": { "name": "punctuation.definition.tag.end.waja storage.type.waja" }
+        "0": { "name": "punctuation.definition.tag.end.kantan storage.type.kantan" }
       },
       "patterns": [
-        { "include": "#waja-code" }
+        { "include": "#kantan-code" }
       ]
     },
-    "blade-waja-block": {
-      "name": "meta.embedded.block.waja",
-      "begin": "(?<![a-zA-Z0-9_.])(@waja)\\b",
+    "viu-kantan-block": {
+      "name": "meta.embedded.block.kantan",
+      "begin": "(@kantan)\\b",
       "beginCaptures": {
-        "1": { "name": "keyword.control.directive.waja" }
+        "1": { "name": "keyword.control.directive.kantan" }
       },
-      "end": "(?<![a-zA-Z0-9_.])(@tuntung)\\b",
+      "end": "(@tuntung)\\b",
       "endCaptures": {
-        "1": { "name": "keyword.control.directive.waja" }
+        "1": { "name": "keyword.control.directive.kantan" }
       },
       "patterns": [
-        { "include": "#waja-code" }
+        { "include": "#kantan-code" }
       ]
     },
-    "blade-directive": {
+    "viu-directive": {
       "patterns": [
         {
-          "begin": "(?<![a-zA-Z0-9_.])(@(?:munlain|salaman|ulang|ambil|mun))\\s*(\\()",
+          "begin": "(@(?:munlain|salaman|ulang|ambil|mun))\\s*(\\()",
           "beginCaptures": {
-            "1": { "name": "keyword.control.directive.waja" },
-            "2": { "name": "punctuation.section.parens.begin.waja" }
+            "1": { "name": "keyword.control.directive.kantan" },
+            "2": { "name": "punctuation.section.parens.begin.kantan" }
           },
           "end": "\\)",
           "endCaptures": {
-            "0": { "name": "punctuation.section.parens.end.waja" }
+            "0": { "name": "punctuation.section.parens.end.kantan" }
           },
           "patterns": [
-            { "include": "#waja-code" }
+            { "include": "#kantan-code" }
           ]
         },
         {
-          "name": "keyword.control.directive.waja",
-          "match": "(?<![a-zA-Z0-9_.])@(?:lain|tuntung)\\b"
+          "name": "keyword.control.directive.kantan",
+          "match": "@(?:lain|tuntung)\\b"
         }
       ]
     },
@@ -100,9 +100,9 @@
         "1": { "name": "punctuation.definition.tag.end.html" }
       },
       "patterns": [
-        { "include": "#blade-raw" },
-        { "include": "#blade-expr" },
-        { "include": "#blade-directive" },
+        { "include": "#viu-raw" },
+        { "include": "#viu-expr" },
+        { "include": "#viu-directive" },
         {
           "name": "entity.other.attribute-name.html",
           "match": "\\b[a-zA-Z_:][a-zA-Z0-9_.:-]*(?=\\s*=)"
@@ -112,9 +112,9 @@
           "begin": "\"",
           "end": "\"",
           "patterns": [
-            { "include": "#blade-raw" },
-            { "include": "#blade-expr" },
-            { "include": "#blade-directive" }
+            { "include": "#viu-raw" },
+            { "include": "#viu-expr" },
+            { "include": "#viu-directive" }
           ]
         },
         {
@@ -122,96 +122,96 @@
           "begin": "'",
           "end": "'",
           "patterns": [
-            { "include": "#blade-raw" },
-            { "include": "#blade-expr" },
-            { "include": "#blade-directive" }
+            { "include": "#viu-raw" },
+            { "include": "#viu-expr" },
+            { "include": "#viu-directive" }
           ]
         }
       ]
     },
-    "waja-comments": {
+    "kantan-comments": {
       "patterns": [
         {
-          "name": "comment.line.double-slash.waja",
+          "name": "comment.line.double-slash.kantan",
           "match": "//.*$"
         },
         {
-          "name": "comment.line.number-sign.waja",
+          "name": "comment.line.number-sign.kantan",
           "match": "^\\s*#.*$"
         }
       ]
     },
-    "waja-code": {
+    "kantan-code": {
       "patterns": [
         {
-          "name": "comment.line.double-slash.waja",
+          "name": "comment.line.double-slash.kantan",
           "match": "//.*$"
         },
         {
-          "name": "comment.line.number-sign.waja",
+          "name": "comment.line.number-sign.kantan",
           "match": "#.*$"
         },
         {
-          "name": "keyword.operator.word.waja",
+          "name": "keyword.operator.word.kantan",
           "match": "\\b(di|wan|atawa|kada)\\b"
         },
-        { "include": "#waja-core" }
+        { "include": "#kantan-core" }
       ]
     },
-    "waja-core": {
+    "kantan-core": {
       "patterns": [
         {
-          "name": "keyword.control.waja",
+          "name": "keyword.control.kantan",
           "match": "\\b(mun|munlain|lain|ulang|salaman|ampih|tarus|bulik|ambil)\\b"
         },
         {
-          "name": "storage.type.waja",
+          "name": "storage.type.kantan",
           "match": "\\b(gawi|tatap)\\b"
         },
         {
-          "name": "constant.language.waja",
+          "name": "constant.language.kantan",
           "match": "\\b(bujur|salah|puang)\\b"
         },
         {
-          "name": "support.function.builtin.waja",
+          "name": "support.function.builtin.kantan",
           "match": "\\b(padah|panjang|teks|angka|jenis|req_get|req_post|req_param|req_metode|req_jalur|db_sambung|db_cari|db_gawi|kirim_json|alihkan|kuki_simpan|kuki_baca|kuki_hapus|status_http|header_http|env|arah_get|arah_post|arah_put|arah_delete|arah_semua|skema_bikin|skema_hapus|kolom_id|kolom_teks|kolom_unik|kolom_teks_panjang|kolom_angka|kolom_desimal|kolom_logika|kolom_tanggal|kolom_relasi|kolom_waktu)\\b"
         },
         {
-          "name": "entity.name.function.waja",
+          "name": "entity.name.function.kantan",
           "match": "\\b([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?=\\()"
         },
         {
-          "name": "variable.other.property.waja",
+          "name": "variable.other.property.kantan",
           "match": "(?<=\\.)[a-zA-Z_][a-zA-Z0-9_]*"
         },
         {
-          "name": "string.quoted.double.waja",
+          "name": "string.quoted.double.kantan",
           "begin": "\"",
           "end": "\"",
           "patterns": [
             {
-              "name": "constant.character.escape.waja",
+              "name": "constant.character.escape.kantan",
               "match": "\\\\."
             }
           ]
         },
         {
-          "name": "string.quoted.single.waja",
+          "name": "string.quoted.single.kantan",
           "begin": "'",
           "end": "'",
           "patterns": [
             {
-              "name": "constant.character.escape.waja",
+              "name": "constant.character.escape.kantan",
               "match": "\\\\."
             }
           ]
         },
         {
-          "name": "constant.numeric.waja",
+          "name": "constant.numeric.kantan",
           "match": "\\b[0-9]+(\\.[0-9]+)?\\b"
         },
         {
-          "name": "keyword.operator.waja",
+          "name": "keyword.operator.kantan",
           "match": "(==|!=|<=|>=|\\.\\.|[+\\-*/%<>=])"
         }
       ]

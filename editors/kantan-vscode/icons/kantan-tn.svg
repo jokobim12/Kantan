@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <g fill="#DD6B3B">
+    <!-- T (tinggi di kiri) -->
+    <path d="M10,12 H35 V19 H26.5 V54 H18.5 V19 H10 Z"/>
+    <!-- N (sedikit lebih rendah di kanan) -->
+    <path d="M31,20 H38.5 L46.5,41.5 V20 H53.5 V54 H46 L38,32.5 V54 H31 Z"/>
+  </g>
+</svg>

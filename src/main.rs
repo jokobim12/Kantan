@@ -31,7 +31,7 @@ fn main() {
 
     match args[1].as_str() {
         "--versi" | "-v" | "--version" => {
-            println!("Waja v{}", VERSION);
+            println!("Kantan v{}", VERSION);
         }
         "--bantuan" | "-h" | "--help" => {
             print_help();
@@ -46,7 +46,7 @@ fn main() {
             let name = match args.get(2) {
                 Some(n) => n,
                 None => {
-                    eprintln!("Cara pakai: waja baru <nama_proyek>");
+                    eprintln!("Cara pakai: kantan baru <nama_proyek>");
                     process::exit(1);
                 }
             };
@@ -72,20 +72,17 @@ fn main() {
                     }
                 }
                 _ => {
-                    eprintln!("Cara pakai: waja bikin <halaman|komponen|model|api|migrasi> <nama>");
-                    eprintln!("Contoh    : waja bikin migrasi produk");
+                    eprintln!("Cara pakai: kantan bikin <halaman|komponen|model|api|migrasi> <nama>");
+                    eprintln!("Contoh    : kantan bikin migrasi produk");
                     process::exit(1);
                 }
             }
         }
         "jalan" => {
-            let default_dir = if Path::new("arah/web.wj").is_file()
+            let default_dir = if Path::new("arah/web.tn").is_file()
                 || Path::new("tampilan/halaman").is_dir()
-                || Path::new("halaman").is_dir()
             {
                 "."
-            } else if Path::new("web").is_dir() {
-                "web"
             } else {
                 "."
             };
@@ -101,7 +98,7 @@ fn main() {
             let path = match args.get(2) {
                 Some(p) => p,
                 None => {
-                    eprintln!("Cara pakai: waja render <file.wj>");
+                    eprintln!("Cara pakai: kantan render <file.viu.tn>");
                     process::exit(1);
                 }
             };
@@ -164,14 +161,14 @@ fn render_file(path: &str) {
 
 fn run_repl() {
     println!(
-        "Waja v{} - Mode Interaktif (ketik 'kaluar' untuk berhenti)",
+        "Kantan v{} - Mode Interaktif (ketik 'kaluar' untuk berhenti)",
         VERSION
     );
     let mut interpreter = Interpreter::new();
     let stdin = io::stdin();
 
     loop {
-        print!("waja> ");
+        print!("kantan> ");
         let _ = io::stdout().flush();
 
         let mut line = String::new();
@@ -204,20 +201,20 @@ fn execute(source: &str, interpreter: &mut Interpreter) -> Result<Value, String>
 }
 
 fn print_help() {
-    println!("Waja v{} - Bahasa & Framework Full-Stack Ringan Berbahasa Banjar", VERSION);
+    println!("Kantan v{} - Bahasa & Framework Full-Stack Ringan Berbahasa Banjar", VERSION);
     println!();
     println!("Cara pakai:");
-    println!("  waja baru <nama>                      Buat proyek web full-stack baru");
-    println!("  waja bikin halaman <nama>             Generate halaman di tampilan/halaman/<nama>.vista.wj");
-    println!("  waja bikin komponen <nama>            Generate komponen di tampilan/komponen/<nama>.vista.wj");
-    println!("  waja bikin model <nama>               Generate model di mesin/model/<nama>.wj");
-    println!("  waja bikin api <nama>                 Generate REST API di mesin/api/<nama>.wj");
-    println!("  waja bikin migrasi <nama>             Generate migrasi di basisdata/migrasi/");
-    println!("  waja migrasi                          Buat database & jalankan migrasi MySQL dari .env");
-    println!("  waja pasang-editor                    Pasang warna syntax, logo WAJA & error checker ke VS Code");
-    println!("  waja jalan [folder] [port]            Nyalakan Web Server bawaan");
-    println!("  waja <file.wj>                        Jalankan script Waja di terminal");
-    println!("  waja render <file.wj>                 Render template HTML Waja ke terminal");
-    println!("  waja                                  Buka mode interaktif (REPL)");
-    println!("  waja --versi                          Tampilkan versi Waja");
+    println!("  kantan baru <nama>                      Buat proyek web full-stack baru");
+    println!("  kantan bikin halaman <nama>             Generate halaman di tampilan/halaman/<nama>.viu.tn");
+    println!("  kantan bikin komponen <nama>            Generate komponen di tampilan/komponen/<nama>.viu.tn");
+    println!("  kantan bikin model <nama>               Generate model di mesin/model/<nama>.tn");
+    println!("  kantan bikin api <nama>                 Generate REST API di mesin/api/<nama>.tn");
+    println!("  kantan bikin migrasi <nama>             Generate migrasi di basisdata/migrasi/");
+    println!("  kantan migrasi                          Buat database & jalankan migrasi MySQL dari .env");
+    println!("  kantan pasang-editor                    Pasang warna syntax, logo KANTAN & error checker ke VS Code");
+    println!("  kantan jalan [folder] [port]            Nyalakan Web Server bawaan");
+    println!("  kantan <file.tn>                        Jalankan script Kantan di terminal");
+    println!("  kantan render <file.viu.tn>             Render template HTML Viu ke terminal");
+    println!("  kantan                                  Buka mode interaktif (REPL)");
+    println!("  kantan --versi                          Tampilkan versi Kantan");
 }

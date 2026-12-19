@@ -1,6 +1,6 @@
 // ============================================================
-// Contoh Backend Logika Murni Waja: Sistem Kasir & Stok Wadai
-// Jalankan: waja contoh/kasir.wj
+// Contoh Backend Logika Murni Kantan: Sistem Kasir & Stok Wadai
+// Jalankan: kantan contoh/kasir.tn
 // ============================================================
 
 tatap NAMA_TOKO = "Wadai Banjar Sejahtera"
@@ -8,7 +8,6 @@ tatap PAJAK_PERSEN = 10
 tatap MIN_DISKON = 60000
 tatap DISKON_PERSEN = 15
 
-// Data katalog produk (Daftar Objek)
 katalog = [
     {"kode": "W01", "nama": "Bingka Kentang", "harga": 25000, "stok": 10},
     {"kode": "W02", "nama": "Amparan Tatak",  "harga": 20000, "stok": 5},
@@ -17,7 +16,6 @@ katalog = [
     {"kode": "W05", "nama": "Ipau Banjar",    "harga": 30000, "stok": 0}
 ]
 
-// Mencari produk berdasarkan kode (mengembalikan objek atau puang)
 gawi cari_produk(daftar, kode_cari) {
     ulang (item di daftar) {
         mun (item.kode == kode_cari) {
@@ -27,18 +25,16 @@ gawi cari_produk(daftar, kode_cari) {
     bulik puang
 }
 
-// Menghitung kategori pelanggan berdasarkan total belanja
 gawi tingkat_member(total) {
     mun (total >= 150000) {
         bulik "Intan (VIP)"
     } munlain (total >= 75000) {
-        bulik "Waja (Gold)"
+        bulik "Kantan (Gold)"
     } lain {
         bulik "Reguler"
     }
 }
 
-// Proses utama transaksi keranjang
 gawi proses_transaksi(pelanggan, keranjang) {
     padah("==========================================")
     padah("  " + NAMA_TOKO)
@@ -77,7 +73,6 @@ gawi proses_transaksi(pelanggan, keranjang) {
         padah("  " + produk.nama + " x" + teks(pesanan.qty) + " = Rp " + teks(jumlah))
     }
 
-    // Hitung diskon otomatis jika belanja >= MIN_DISKON
     diskon = 0
     mun (subtotal >= MIN_DISKON) {
         diskon = (subtotal * DISKON_PERSEN) / 100
@@ -110,7 +105,6 @@ gawi proses_transaksi(pelanggan, keranjang) {
     }
 }
 
-// Simulasi pesanan masuk
 keranjang_budi = [
     {"kode": "W01", "qty": 2},
     {"kode": "W04", "qty": 1},

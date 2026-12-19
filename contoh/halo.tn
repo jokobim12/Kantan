@@ -1,10 +1,10 @@
-// Contoh program pertama bahasa Waja (.wj)
+// Contoh program pertama bahasa Kantan (.tn)
 
 tatap KOTA = "Banjarmasin"
 ngaran = "Budi"
 umur = 20
 
-padah("Selamat datang di Waja dari " + KOTA + "!")
+padah("Selamat datang di Kantan dari " + KOTA + "!")
 
 gawi sapa(orang) {
     bulik "Halo, " + orang + "! Waja sampai kaputing!"

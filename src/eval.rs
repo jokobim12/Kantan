@@ -396,7 +396,7 @@ impl Interpreter {
                     self.base_dir = parent.to_path_buf();
                 }
 
-                let (code, line_map) = if template::is_vista_file(&file_label) {
+                let (code, line_map) = if template::is_viu_file(&file_label) {
                     let compiled = template::compile_template(&content)
                         .map_err(|e| diag::format_error(&file_label, &content, &e, None))?;
                     (compiled.code, Some(compiled.line_map))

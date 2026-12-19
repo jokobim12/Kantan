@@ -109,17 +109,17 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
             ));
         }
 
-        // === Directive Blade: @waja, @mun, @munlain, @lain, @ulang, @salaman, @ambil, @tuntung ===
+        // === Directive Viu: @kantan, @mun, @munlain, @lain, @ulang, @salaman, @ambil, @tuntung ===
         if bytes[i] == b'@' {
             if let Some((kw, after_kw)) = match_directive(&template[i + 1..]) {
                 let abs_after_kw = i + 1 + after_kw;
                 push_raw_chunk(&mut out, &mut line_map, &template[text_start..i], text_start_line);
 
                 match kw {
-                    "waja" => {
+                    "kantan" => {
                         let end = find_directive_tuntung(template, abs_after_kw).ok_or_else(|| {
                             format!(
-                                "[Baris {}] Blok '@waja' tidak ditutup dengan '@tuntung'.",
+                                "[Baris {}] Blok '@kantan' tidak ditutup dengan '@tuntung'.",
                                 cur_line
                             )
                         })?;
@@ -185,9 +185,9 @@ pub fn compile_template(template: &str) -> Result<CompiledTemplate, String> {
     })
 }
 
-/// Menentukan apakah file adalah template Vista (`.vista.wj`).
-pub fn is_vista_file(path: &str) -> bool {
-    path.ends_with(".vista.wj")
+/// Menentukan apakah file adalah template Viu (`.viu.tn`).
+pub fn is_viu_file(path: &str) -> bool {
+    path.ends_with(".viu.tn")
 }
 
 /// Menjalankan template `.wj` tanpa mengosongkan buffer HTML (dipakai oleh Web Server).
@@ -228,7 +228,7 @@ pub fn render_template(
 
 fn match_directive(after_at: &str) -> Option<(&'static str, usize)> {
     const DIRECTIVES: &[&str] = &[
-        "munlain", "salaman", "tuntung", "ulang", "ambil", "waja", "lain", "mun",
+        "munlain", "salaman", "tuntung", "kantan", "ulang", "ambil", "lain", "mun",
     ];
     for &kw in DIRECTIVES {
         if let Some(rest) = after_at.strip_prefix(kw) {

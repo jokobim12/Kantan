@@ -1,0 +1,77 @@
+{
+  "name": "kantan-lang",
+  "displayName": "Kantan Language Support",
+  "description": "Syntax highlighting, error checker, dan ikon resmi untuk bahasa Kantan (.tn & .viu.tn)",
+  "version": "1.0.0",
+  "publisher": "jokobim12",
+  "main": "./extension.js",
+  "activationEvents": [
+    "onLanguage:kantan",
+    "onLanguage:kantan-viu"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "engines": {
+    "vscode": "^1.75.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Themes"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "kantan-viu",
+        "aliases": [
+          "Kantan Viu",
+          "viu"
+        ],
+        "extensions": [
+          ".viu.tn"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/kantan-tn.svg",
+          "dark": "./icons/kantan-tn.svg"
+        }
+      },
+      {
+        "id": "kantan",
+        "aliases": [
+          "Kantan",
+          "kantan"
+        ],
+        "extensions": [
+          ".tn"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./icons/kantan-badge.svg",
+          "dark": "./icons/kantan-badge.svg"
+        }
+      }
+    ],
+    "grammars": [
+      {
+        "language": "kantan-viu",
+        "scopeName": "source.kantan",
+        "path": "./syntaxes/kantan.tmLanguage.json"
+      },
+      {
+        "language": "kantan",
+        "scopeName": "source.kantan",
+        "path": "./syntaxes/kantan.tmLanguage.json"
+      }
+    ],
+    "iconThemes": [
+      {
+        "id": "kantan-icons",
+        "label": "Kantan File Icons",
+        "path": "./icons/kantan-icon-theme.json"
+      }
+    ]
+  }
+}

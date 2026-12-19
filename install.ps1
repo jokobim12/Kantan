@@ -1,30 +1,30 @@
-# Installer Otomatis Waja untuk Windows
-# Cara pakai: powershell -c "irm https://raw.githubusercontent.com/jokobim12/Waja/main/install.ps1 | iex"
+# Installer Otomatis Kantan untuk Windows
+# Cara pakai: powershell -c "irm https://raw.githubusercontent.com/jokobim12/Kantan/main/install.ps1 | iex"
 
 $ErrorActionPreference = "Stop"
 
-$InstallDir = "$env:USERPROFILE\.waja\bin"
-$ExePath = "$InstallDir\waja.exe"
+$InstallDir = "$env:USERPROFILE\.kantan\bin"
+$ExePath = "$InstallDir\kantan.exe"
 $TailwindPath = "$InstallDir\tailwindcss.exe"
-$ReleaseUrl = "https://github.com/jokobim12/Waja/releases/latest/download/waja.exe"
+$ReleaseUrl = "https://github.com/jokobim12/Kantan/releases/latest/download/kantan.exe"
 $TailwindUrl = "https://github.com/tailwindlabs/tailwindcss/releases/latest/download/tailwindcss-windows-x64.exe"
 
 Write-Host ""
-Write-Host "  WAJA FRAMEWORK" -ForegroundColor DarkYellow
+Write-Host "  KANTAN FRAMEWORK" -ForegroundColor DarkYellow
 Write-Host ""
 
 New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
 
-# Hentikan proses waja.exe yang masih berjalan agar file bisa diperbarui
-Stop-Process -Name "waja" -Force -ErrorAction SilentlyContinue
+# Hentikan proses kantan.exe yang masih berjalan agar file bisa diperbarui
+Stop-Process -Name "kantan" -Force -ErrorAction SilentlyContinue
 Stop-Process -Name "tailwindcss" -Force -ErrorAction SilentlyContinue
 Start-Sleep -Milliseconds 300
 
-if (Test-Path ".\target\release\waja.exe") {
-    Write-Host "  [1/4] Manyiapakan waja.exe..."
-    Copy-Item -Force ".\target\release\waja.exe" $ExePath
+if (Test-Path ".\target\release\kantan.exe") {
+    Write-Host "  [1/4] Manyiapakan kantan.exe..."
+    Copy-Item -Force ".\target\release\kantan.exe" $ExePath
 } else {
-    Write-Host "  [1/4] Maambil waja.exe..."
+    Write-Host "  [1/4] Maambil kantan.exe..."
     Invoke-WebRequest -Uri $ReleaseUrl -OutFile $ExePath
 }
 
@@ -35,7 +35,7 @@ if (-not (Test-Path $TailwindPath)) {
     Write-Host "  [2/4] Tailwind CSS offline sudah tersedia."
 }
 
-Write-Host "  [3/4] Manyambungakan Waja ka sistem..."
+Write-Host "  [3/4] Manyambungakan Kantan ka sistem..."
 $UserPath = [Environment]::GetEnvironmentVariable("Path", "User")
 if ($UserPath -notlike "*$InstallDir*") {
     [Environment]::SetEnvironmentVariable("Path", "$InstallDir;$UserPath", "User")
@@ -52,6 +52,6 @@ try {
 $Ver = (& $ExePath --versi).Trim()
 Write-Host ""
 Write-Host "  Tuntung! $Ver sudah siap dipakai (Tailwind Offline aktif)." -ForegroundColor Green
-Write-Host "  Dokumentasi : https://github.com/jokobim12/Waja#readme" -ForegroundColor Cyan
+Write-Host "  Dokumentasi : https://github.com/jokobim12/Kantan#readme" -ForegroundColor Cyan
 Write-Host "  Waja Sampai Kaputing." -ForegroundColor DarkGray
 Write-Host ""

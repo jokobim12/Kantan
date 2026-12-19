@@ -1,0 +1,18 @@
+{
+  "iconDefinitions": {
+    "_kantan": {
+      "iconPath": "./kantan-badge.svg"
+    },
+    "_kantan_viu": {
+      "iconPath": "./kantan-tn.svg"
+    }
+  },
+  "fileExtensions": {
+    "viu.tn": "_kantan_viu",
+    "tn": "_kantan"
+  },
+  "languageIds": {
+    "kantan-viu": "_kantan_viu",
+    "kantan": "_kantan"
+  }
+}

@@ -17,7 +17,7 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let root = PathBuf::from(root_dir);
     if !root.exists() {
         return Err(format!(
-            "Folder '{}' tidak ditemukan. Buat proyek baru dengan 'waja baru nama_proyek' atau buat file 'index.wj'.",
+            "Folder '{}' tidak ditemukan. Buat proyek baru dengan 'kantan baru nama_proyek'.",
             root_dir
         ));
     }
@@ -26,9 +26,8 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
     let port = port_override
         .or_else(|| env_vars.get("PORT").and_then(|p| p.parse().ok()))
         .unwrap_or(1010);
-    let is_framework = root.join("arah").join("web.wj").is_file()
-        || root.join("tampilan").join("halaman").is_dir()
-        || root.join("halaman").is_dir();
+    let is_framework = root.join("arah").join("web.tn").is_file()
+        || root.join("tampilan").join("halaman").is_dir();
 
     // Jalankan Tailwind CSS offline (--watch) otomatis jika ada tampilan/gaya.css
     let tailwind_aktif = start_tailwind_offline(&root);
@@ -38,12 +37,12 @@ pub fn start_server(root_dir: &str, port_override: Option<u16>) -> Result<(), St
         .map_err(|e| format!("Gagal menyalakan server di http://localhost:{}: {}", port, e))?;
 
     println!("==========================================");
-    println!("  Waja Web Server sudah jalan!");
+    println!("  Kantan Web Server sudah jalan!");
     println!("  Alamat : http://localhost:{}", port);
-    if root.join("arah").join("web.wj").is_file() {
-        println!("  Mode   : Waja Framework (arah/web.wj)");
+    if root.join("arah").join("web.tn").is_file() {
+        println!("  Mode   : Kantan Framework (arah/web.tn)");
     } else if is_framework {
-        println!("  Mode   : Waja Framework (halaman/, komponen/, api/, publik/)");
+        println!("  Mode   : Kantan Framework");
     } else {
         println!("  Folder : {}", root_dir);
     }
@@ -138,9 +137,9 @@ fn handle_connection(
 
     println!("[{}] {}", method, raw_target);
 
-    // Cek apakah proyek memakai routing eksplisit ala Laravel: arah/web.wj
+    // Cek apakah proyek memakai routing eksplisit: arah/web.tn
     let mut middleware_file: Option<PathBuf> = None;
-    let route_file = root.join("arah").join("web.wj");
+    let route_file = root.join("arah").join("web.tn");
     let (target_file, route_params) = if route_file.is_file() {
         match resolve_from_arah(&route_file, root, &method, &path_str, &env_vars) {
             Ok(Some((file, params, mw))) => {
@@ -148,21 +147,21 @@ fn handle_connection(
                 (file, params)
             }
             Ok(None) => {
-                // Jika tidak cocok di arah/web.wj, cek aset statis di publik/
+                // Jika tidak cocok di arah/web.tn, cek aset statis di publik/
                 if let Some(static_file) = resolve_static_publik(root, &path_str) {
                     (static_file, HashMap::new())
                 } else {
                     let html = error_page(
                         "404 - Halaman Tidak Ditemukan",
-                        &format!("Arah [{}] '{}' belum didaftarkan di arah/web.wj.", method, path_str),
+                        &format!("Arah [{}] '{}' belum didaftarkan di arah/web.tn.", method, path_str),
                     );
                     send_response(&mut stream, "404 Not Found", "text/html; charset=utf-8", html.as_bytes());
                     return;
                 }
             }
             Err(err) => {
-                eprintln!("Error di arah/web.wj:\n{}", err);
-                let html = error_page("Error di arah/web.wj", &err);
+                eprintln!("Error di arah/web.tn:\n{}", err);
+                let html = error_page("Error di arah/web.tn", &err);
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -186,8 +185,8 @@ fn handle_connection(
         }
     };
 
-    // Jika file berekstensi .wj -> render dengan Template Engine Waja
-    if target_file.extension().and_then(|e| e.to_str()) == Some("wj") {
+    // Jika file berekstensi .tn (termasuk .viu.tn) -> jalankan dengan mesin Kantan
+    if target_file.extension().and_then(|e| e.to_str()) == Some("tn") {
         let source = match fs::read_to_string(&target_file) {
             Ok(s) => s,
             Err(e) => {
@@ -223,14 +222,14 @@ fn handle_connection(
             match fs::read_to_string(&mw_path) {
                 Ok(mw_src) => {
                     let mw_label = mw_path.display().to_string();
-                    let mw_res = if template::is_vista_file(&mw_label) {
+                    let mw_res = if template::is_viu_file(&mw_label) {
                         template::run_template(&mw_label, &mw_src, &mut interpreter)
                     } else {
-                        run_pure_waja(&mw_label, &mw_src, &mut interpreter)
+                        run_pure_kantan(&mw_label, &mw_src, &mut interpreter)
                     };
                     if let Err(err) = mw_res {
                         eprintln!("Error middleware di {}:\n{}", mw_label, err);
-                        let html = error_page("Error di Middleware Waja", &err);
+                        let html = error_page("Error di Middleware Kantan", &err);
                         send_response(
                             &mut stream,
                             "500 Internal Server Error",
@@ -269,10 +268,10 @@ fn handle_connection(
         }
 
         let file_label = target_file.display().to_string();
-        let exec_res = if template::is_vista_file(&file_label) {
+        let exec_res = if template::is_viu_file(&file_label) {
             template::run_template(&file_label, &source, &mut interpreter)
         } else {
-            run_pure_waja(&file_label, &source, &mut interpreter)
+            run_pure_kantan(&file_label, &source, &mut interpreter)
         };
         match exec_res {
             Ok(()) => {
@@ -288,7 +287,7 @@ fn handle_connection(
             }
             Err(err) => {
                 eprintln!("Error di {}:\n{}", file_label, err);
-                let html = error_page("Error di Kode Waja", &err);
+                let html = error_page("Error di Kode Kantan", &err);
                 send_response(
                     &mut stream,
                     "500 Internal Server Error",
@@ -323,9 +322,9 @@ fn start_tailwind_offline(root: &Path) -> bool {
         return false;
     }
 
-    // 1. Build awal sinkron agar publik/waja.css langsung siap pada request pertama
+    // 1. Build awal sinkron agar publik/kantan.css langsung siap pada request pertama
     let initial = Command::new("tailwindcss")
-        .args(["-i", "tampilan/gaya.css", "-o", "publik/waja.css", "--minify"])
+        .args(["-i", "tampilan/gaya.css", "-o", "publik/kantan.css", "--minify"])
         .current_dir(root)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -335,9 +334,9 @@ fn start_tailwind_offline(root: &Path) -> bool {
         return false;
     }
 
-    // 2. Jalankan auto-watch di background agar setiap edit .vista.wj otomatis update CSS offline
+    // 2. Jalankan auto-watch di background agar setiap edit .viu.tn otomatis update CSS offline
     let _ = Command::new("tailwindcss")
-        .args(["-i", "tampilan/gaya.css", "-o", "publik/waja.css", "--watch"])
+        .args(["-i", "tampilan/gaya.css", "-o", "publik/kantan.css", "--watch"])
         .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -347,7 +346,7 @@ fn start_tailwind_offline(root: &Path) -> bool {
     true
 }
 
-fn run_pure_waja(
+fn run_pure_kantan(
     file_label: &str,
     source: &str,
     interpreter: &mut Interpreter,
@@ -374,13 +373,13 @@ fn resolve_from_arah(
     env_vars: &HashMap<String, String>,
 ) -> Result<Option<(PathBuf, HashMap<String, String>, Option<PathBuf>)>, String> {
     let src = fs::read_to_string(route_file)
-        .map_err(|e| format!("Gagal membaca arah/web.wj: {}", e))?;
+        .map_err(|e| format!("Gagal membaca arah/web.tn: {}", e))?;
     let label = route_file.display().to_string();
 
     let mut interp = Interpreter::new();
     interp.set_context(root.to_path_buf(), Some(root.to_path_buf()), false);
     interp.set_env(env_vars.clone());
-    run_pure_waja(&label, &src, &mut interp)?;
+    run_pure_kantan(&label, &src, &mut interp)?;
 
     let routes: Vec<RouteEntry> = interp.take_routes();
     for route in routes {
@@ -391,7 +390,7 @@ fn resolve_from_arah(
             let target = root.join(route.target.trim_start_matches('/'));
             if !target.is_file() {
                 return Err(format!(
-                    "File target '{}' yang didaftarkan untuk '{}' di arah/web.wj tidak ditemukan.",
+                    "File target '{}' yang didaftarkan untuk '{}' di arah/web.tn tidak ditemukan.",
                     route.target, route.pattern
                 ));
             }
@@ -496,7 +495,7 @@ fn resolve_file(
 
 fn resolve_in_dir(base: &Path, clean: &Path) -> Option<(PathBuf, HashMap<String, String>)> {
     if clean.as_os_str().is_empty() {
-        for candidate in &["index.vista.wj", "index.wj", "index.html"] {
+        for candidate in &["index.viu.tn", "index.tn", "index.html"] {
             let p = base.join(candidate);
             if p.is_file() {
                 return Some((p, HashMap::new()));
@@ -510,18 +509,18 @@ fn resolve_in_dir(base: &Path, clean: &Path) -> Option<(PathBuf, HashMap<String,
         return Some((direct, HashMap::new()));
     }
 
-    // Dukung URL bersih: /tentang -> tentang.vista.wj atau tentang.wj
-    let with_vista = base.join(format!("{}.vista.wj", clean.to_string_lossy()));
-    if with_vista.is_file() {
-        return Some((with_vista, HashMap::new()));
+    // Dukung URL bersih: /tentang -> tentang.viu.tn atau tentang.tn
+    let with_viu = base.join(format!("{}.viu.tn", clean.to_string_lossy()));
+    if with_viu.is_file() {
+        return Some((with_viu, HashMap::new()));
     }
-    let with_wj = base.join(format!("{}.wj", clean.to_string_lossy()));
-    if with_wj.is_file() {
-        return Some((with_wj, HashMap::new()));
+    let with_tn = base.join(format!("{}.tn", clean.to_string_lossy()));
+    if with_tn.is_file() {
+        return Some((with_tn, HashMap::new()));
     }
 
-    // Dukung folder: /produk -> produk/index.vista.wj atau produk/index.wj
-    for candidate in &["index.vista.wj", "index.wj"] {
+    // Dukung folder: /produk -> produk/index.viu.tn atau produk/index.tn
+    for candidate in &["index.viu.tn", "index.tn"] {
         let dir_index = direct.join(candidate);
         if dir_index.is_file() {
             return Some((dir_index, HashMap::new()));
@@ -811,7 +810,7 @@ fn error_page(title: &str, msg: &str) -> String {
         .err-line{{background:#fee2e2;color:#991b1b;font-weight:700;border-left:4px solid #dc2626;padding-left:.75rem}}\
         </style></head>\
         <body><div class=\"card\">\
-        <div class=\"header\"><span class=\"pill\">Waja Error</span><h1>{title}</h1></div>\
+        <div class=\"header\"><span class=\"pill\">Kantan Error</span><h1>{title}</h1></div>\
         <div class=\"body\">{meta}<div class=\"pesan\">{pesan}</div>{code}</div>\
         </div></body></html>",
         title = html_escape(title),

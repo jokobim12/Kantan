@@ -1,12 +1,11 @@
 // ============================================================
-// Contoh Backend REST API Murni Waja (0% HTML / 0% Tailwind)
-// Cocok didaftarkan di arah/web.wj:
-//   arah_semua("/api/produk", "api/produk.wj")
+// Contoh Backend REST API Murni Kantan (.tn)
+// Daftarkan di arah/web.tn:
+//   arah_semua("/api/produk", "mesin/api/produk.tn")
 // ============================================================
 
-db_sambung(env("DB_URL", "mysql://root:@127.0.0.1:3306/waja_toko"))
+db_sambung()
 
-// Fungsi validasi input produk
 gawi validasi_produk(nama, harga) {
     mun (panjang(nama) < 3) {
         bulik "Nama produk minimal 3 karakter."
@@ -19,7 +18,6 @@ gawi validasi_produk(nama, harga) {
 
 metode = req_metode()
 
-// GET /api/produk -> Ambil semua data atau filter berdasarkan ?cari=...
 mun (metode == "GET") {
     cari = req_get("cari", "")
 
@@ -37,18 +35,13 @@ mun (metode == "GET") {
     }, 200)
 }
 
-// POST /api/produk -> Validasi & simpan produk baru ke MySQL
 mun (metode == "POST") {
     nama = req_post("nama", "")
-    harga_teks = req_post("harga", "0")
-    harga = angka(harga_teks)
+    harga = angka(req_post("harga", "0"))
 
     err = validasi_produk(nama, harga)
     mun (err != puang) {
-        kirim_json({
-            "status": "gagal",
-            "pesan": err
-        }, 400)
+        kirim_json({"status": "gagal", "pesan": err}, 400)
     }
 
     baris = db_gawi("INSERT INTO produk (nama, harga) VALUES (?, ?)", [nama, harga])
@@ -59,7 +52,6 @@ mun (metode == "POST") {
     }, 201)
 }
 
-// DELETE /api/produk?id=5 -> Hapus produk berdasarkan ID
 mun (metode == "DELETE") {
     id = req_get("id", "")
     mun (panjang(id) == 0) {
@@ -74,5 +66,4 @@ mun (metode == "DELETE") {
     kirim_json({"status": "ok", "pesan": "Produk berhasil dihapus."}, 200)
 }
 
-// Metode HTTP lain tidak diizinkan
 kirim_json({"status": "gagal", "pesan": "Metode " + metode + " tidak didukung."}, 405)
